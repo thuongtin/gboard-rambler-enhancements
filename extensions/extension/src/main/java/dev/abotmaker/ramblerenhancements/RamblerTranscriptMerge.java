@@ -74,32 +74,44 @@ final class RamblerTranscriptMerge {
             // It could be an answer to a request about the selected text.
             return null;
         }
-        if (field.known && !field.hasSelection) {
+        if (field.known) {
             boolean keepsBefore = raw.startsWith(field.before);
             int from = keepsBefore ? field.before.length() : 0;
             boolean keepsAfter = raw.length() - from >= field.after.length()
                     && raw.endsWith(field.after);
-            int to = keepsAfter ? raw.length() - field.after.length() : raw.length();
             if (keepsBefore && keepsAfter) {
-                String middle = raw.substring(from, to);
-                if (middle.trim().isEmpty()) {
-                    return null;
-                }
-                if (!words.isEmpty() && !sameSpeech(middle, words, SAME_SPEECH_BETWEEN)) {
-                    return null;
-                }
-                return raw.substring(0, from) + aroundWords(middle, words) + raw.substring(to);
+                int to = raw.length() - field.after.length();
+                String middle = replaceBetween(raw.substring(from, to), words, field);
+                return middle == null ? null
+                        : raw.substring(0, from) + middle + raw.substring(to);
+            }
+            if (!(field.before + field.after).trim().isEmpty()) {
+                // Some of the user's text is in there too, and it isn't clear which part.
+                return null;
             }
         }
-        if (words.isEmpty() || !sameSpeech(raw, words, SAME_SPEECH)) {
+        return !words.isEmpty() && sameSpeech(raw, words, SAME_SPEECH)
+                && !keepsOldText(raw, field.selected) ? aroundWords(raw, words) : null;
+    }
+
+    /** @param middle what Rambler put between the unchanged text before and after the cursor */
+    private static String replaceBetween(String middle, String words, Field field) {
+        if (middle.trim().isEmpty()) {
             return null;
         }
-        List<String> old = tokens(
-                field.before + " " + field.selected + " " + field.after);
-        if (!old.isEmpty() && (double) shared(tokens(raw), old) / old.size() >= KEEPS_OLD_TEXT) {
-            return null;
+        if (field.hasSelection) {
+            // It could be the selected text with a change the user asked for.
+            return !words.isEmpty() && sameSpeech(middle, words, SAME_SPEECH)
+                    && !keepsOldText(middle, field.selected) ? aroundWords(middle, words) : null;
         }
-        return aroundWords(raw, words);
+        return words.isEmpty() || sameSpeech(middle, words, SAME_SPEECH_BETWEEN)
+                ? aroundWords(middle, words) : null;
+    }
+
+    private static boolean keepsOldText(String result, String oldText) {
+        List<String> old = tokens(oldText);
+        return !old.isEmpty()
+                && (double) shared(tokens(result), old) / old.size() >= KEEPS_OLD_TEXT;
     }
 
     /** Keeps the space Rambler put before and after its words. */

@@ -130,7 +130,7 @@ Open **Dictating -> Gemini transcript**. The first line under **Gemini** says wh
 - **Key or model problem:** tap **Test the connection**. It checks both without sending any sound.
 - **Gemini took too long:** choose a longer wait under **Longest wait**.
 - **Rambler changed existing text:** then its result is kept on purpose. To use Gemini for everything you say, turn on **Add new words only, never rewrite**.
-- It is never used in password and private fields.
+- It is never used in password and private fields. If you pause and continue in one, Google writes the whole dictation.
 
 ### Gemini transcript writes the wrong language or misspells a name
 Both are fixed under **Dictating -> Gemini transcript -> Language and words**.

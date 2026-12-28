@@ -2,6 +2,7 @@ package dev.abotmaker.ramblerenhancements;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertTrue;
 
 import dev.abotmaker.ramblerenhancements.RamblerTranscriptMerge.Field;
 
@@ -59,6 +60,73 @@ public class RamblerTranscriptMergeTest {
         assertNull(merge("Hi Sam, see you Monday!", "make it more casual", field));
         assertNull(merge("Dear Sam, see you on Monday", "never mind", field));
         assertNull(merge("Dear Sam, see you on Monday 🙂🎉 party", "add an emoji please", field));
+    }
+
+    private static final String OLD =
+            "I wanted to ask whether we could move our lunch to some other day next week.";
+    private static final String HEARD = "Meet when at the harbor tomorrow morning.";
+    private static final String SPOKEN = "Meet Nguyen at the harbour tomorrow morning.";
+
+    @Test
+    public void textAroundAReplacedSelectionStays() {
+        assertEquals("Dear Sam, " + SPOKEN + " Regards, Alex.",
+                merge("Dear Sam, " + HEARD + " Regards, Alex.", SPOKEN,
+                        Field.of("Dear Sam, ", " Regards, Alex.", OLD)));
+        assertEquals("Dear Sam, " + SPOKEN,
+                merge("Dear Sam, " + HEARD, SPOKEN, Field.of("Dear Sam, ", "", OLD)));
+        assertEquals(SPOKEN + " Regards, Alex.",
+                merge(HEARD + " Regards, Alex.", SPOKEN, Field.of("", " Regards, Alex.", OLD)));
+        assertEquals(SPOKEN, merge(HEARD, SPOKEN, Field.of("", "", OLD)));
+        assertEquals("nothing is selected", "Dear Sam, " + SPOKEN + " Regards, Alex.",
+                merge("Dear Sam, " + HEARD + " Regards, Alex.", SPOKEN,
+                        Field.of("Dear Sam, ", " Regards, Alex.", "")));
+    }
+
+    @Test
+    public void ramblersResultStaysWhenTheTextAroundTheWordsIsNotTheSame() {
+        String[] results = {
+                "Hi Sam, " + HEARD + " Regards, Alex.",
+                "Dear Sam, " + HEARD + " Best, Alex.",
+                "Hi Samuel, " + HEARD + " Cheers!",
+                HEARD};
+        for (String selected : new String[] {OLD, ""}) {
+            Field field = Field.of("Dear Sam, ", " Regards, Alex.", selected);
+            for (String result : results) {
+                assertNull(result, merge(result, SPOKEN, field));
+            }
+        }
+        assertNull("the ends overlap", merge("one two", "one two", Field.of("one ", " two", OLD)));
+    }
+
+    @Test
+    public void anEditedSelectionStaysAsRamblerMadeIt() {
+        Field field = Field.of("Dear Sam, ", " Regards, Alex.", "see you on Monday at noon");
+        assertNull(merge("Dear Sam, see you on Tuesday at noon Regards, Alex.",
+                "see you on Tuesday at noon instead", field));
+        assertNull(merge("Dear Sam, until Monday! Regards, Alex.", "make it shorter", field));
+        assertNull("deleted", merge("Dear Sam,  Regards, Alex.", "delete that", field));
+        assertNull("nothing to put in",
+                merge("Dear Sam, " + HEARD + " Regards, Alex.", "", field));
+    }
+
+    /** Either the text around the selection is still all there, or nothing is replaced. */
+    @Test
+    public void textAroundASelectionIsNeverLost() {
+        String[] words = {"meet", "me", "at", "noon", "xin", "ch\u00e0o", "\u660e\u5929", "3", "ok."};
+        int replaced = 0;
+        for (int seed = 0; seed < 2_000; seed++) {
+            Random random = new Random(seed);
+            String before = random.nextInt(4) == 0 ? "" : phrase(random, words, 6) + " ";
+            String after = random.nextInt(4) == 0 ? "" : " " + phrase(random, words, 6);
+            String spoken = "s" + phrase(random, words, 8);
+            String merged = merge(before + spoken + after, spoken + " extra",
+                    Field.of(before, after, "old " + phrase(random, words, 12)));
+            if (merged != null) {
+                replaced++;
+                assertEquals("seed " + seed, before + spoken + " extra" + after, merged);
+            }
+        }
+        assertTrue("replaced " + replaced, replaced > 500);
     }
 
     @Test

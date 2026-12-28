@@ -60,6 +60,7 @@ public class RamblerGeminiTranscriptTest {
         private final EditorInfo info;
         String before = "";
         String selected = "";
+        String after = "";
         boolean unreadable;
         boolean hidesSelection;
 
@@ -77,19 +78,20 @@ public class RamblerGeminiTranscriptTest {
             }
             return hidesSelection
                     ? new Sides(this.before)
-                    : new Around(this.before + selected, this.before.length());
+                    : new Around(this.before, selected, this.after);
         }
     }
 
-    /** Keeps the whole text, with the cursor or selection reaching to its end. */
-
+    /** Keeps the whole text, with the positions of the cursor or selection. */
     public static final class Around {
         private final CharSequence text;
         private final int start;
+        private final int end;
 
-        Around(String text, int start) {
-            this.text = text;
-            this.start = start;
+        Around(String before, String selected, String after) {
+            text = before + selected + after;
+            start = before.length();
+            end = start + selected.length();
         }
 
         public CharSequence o() {
@@ -97,7 +99,7 @@ public class RamblerGeminiTranscriptTest {
         }
 
         public CharSequence n() {
-            return text.subSequence(text.length(), text.length());
+            return text.subSequence(end, text.length());
         }
     }
 
@@ -431,6 +433,17 @@ public class RamblerGeminiTranscriptTest {
     }
 
     @Test
+    public void textAroundASelectionStaysInTheField() {
+        pcn.before = "Dear Sam, ";
+        pcn.selected = "I wanted to ask whether we could move our lunch to some other day.";
+        pcn.after = " Regards, Alex.";
+        dictate();
+        googleHeard("Dear Sam, Meet when at the harbor. Regards, Alex.");
+        geminiAnswers();
+        assertEquals("Dear Sam, Meet Nguyen at the harbour. Regards, Alex.", keyboard.inserted);
+    }
+
+    @Test
     public void cancellingDropsTheRecording() {
         dictate();
         assertTrue(googleHeard("Never mind"));
@@ -500,6 +513,126 @@ public class RamblerGeminiTranscriptTest {
                             .contains(keyboard.inserted)
                     : "one too three for".equals(keyboard.inserted));
         }
+    }
+
+    private static EditorInfo field(int inputType, int imeOptions) {
+        EditorInfo info = new EditorInfo();
+        info.packageName = "example.other";
+        info.inputType = inputType;
+        info.imeOptions = imeOptions;
+        return info;
+    }
+
+    private void talkAndPause(String googleWords, int seed) {
+        startTalking();
+        RamblerPauseResumeRuntime.onListeningStarted();
+        say(OggSamples.sound(new Random(seed), 48_000));
+        assertTrue(RamblerPauseResumeRuntime.pauseFromHost(context, keyboard));
+        RamblerLivePreviewRuntime.onS3AudioStreamEnd(mic);
+        assertTrue(RamblerPauseResumeRuntime.onVoiceText(keyboard, googleWords, null, ""));
+        geminiAnswers();
+    }
+
+    private void goTo(EditorInfo info) {
+        RamblerTextPipeline.onExtensionActivate(new Object(), info);
+        pcn = new Field(info);
+    }
+
+    private void resumeAndTalk(int seed) {
+        assertTrue(RamblerPauseResumeRuntime.prepareResumeForExternalTrigger());
+        startTalking();
+        RamblerPauseResumeRuntime.onListeningStarted();
+        say(OggSamples.sound(new Random(seed), 48_000));
+        RamblerLivePreviewRuntime.onS3AudioStreamEnd(mic);
+        geminiAnswers();
+    }
+
+    @Test
+    public void aPausedDictationIsNotRecordedInAPrivateField() {
+        EditorInfo[] fields = {
+                field(InputType.TYPE_CLASS_TEXT, EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING),
+                field(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD, 0),
+                null};
+        for (boolean fallback : new boolean[] {true, false}) {
+            RamblerGeminiTranscriptSettings.writeFallback(context, fallback);
+            for (EditorInfo privateField : fields) {
+                goTo(editor);
+                talkAndPause("Meet when", 1);
+                int requests = sent.size();
+                goTo(privateField);
+                resumeAndTalk(2);
+                assertEquals("no sound from the private field", requests, sent.size());
+                assertTrue(work.isEmpty());
+                assertFalse(googleHeard("at the harbor."));
+                assertEquals("Google's words for both parts",
+                        "Meet when at the harbor.", keyboard.inserted);
+                RamblerPauseResumeRuntime.resetForTesting();
+            }
+        }
+    }
+
+    @Test
+    public void afterAPrivatePartTheWholeDictationIsGoogles() {
+        talkAndPause("Meet when", 1);
+        goTo(field(InputType.TYPE_CLASS_TEXT, EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING));
+        assertTrue(RamblerPauseResumeRuntime.prepareResumeForExternalTrigger());
+        int requests = sent.size();
+        talkAndPause("at the", 2);
+        goTo(editor);
+        resumeAndTalk(3);
+        assertEquals(requests, sent.size());
+        assertFalse(googleHeard("harbor."));
+        assertEquals("Meet when at the harbor.", keyboard.inserted);
+
+        RamblerPauseResumeRuntime.resetForTesting();
+        dictate();
+        geminiAnswers();
+        googleHeard("Meet when at the harbor.");
+        assertEquals("the next dictation is Gemini's again",
+                "Meet Nguyen at the harbour.", keyboard.inserted);
+    }
+
+    @Test
+    public void aPausedDictationGoesOnInAnotherOrdinaryField() {
+        answer(200, transcript("Meet Nguyen"));
+        talkAndPause("Meet when", 1);
+        goTo(field(InputType.TYPE_CLASS_TEXT, EditorInfo.IME_ACTION_SEND));
+        answer(200, transcript("at the harbour."));
+        resumeAndTalk(2);
+        assertEquals(2, sent.size());
+        assertFalse(googleHeard("at the harbor."));
+        assertEquals("Meet Nguyen at the harbour.", keyboard.inserted);
+    }
+
+    @Test
+    public void thePreviewIsGooglesAgainInAPrivateField() {
+        RamblerLivePreviewRuntime.setEnabledOverrideForTesting(Boolean.TRUE);
+        RamblerGeminiTranscriptSettings.writeForPreview(context, true);
+        RamblerGeminiTranscriptSettings.writeFallback(context, false);
+        startTalking();
+        RamblerPauseResumeRuntime.onListeningStarted();
+        say(OggSamples.sound(new Random(1), 48_000));
+        mic.google.onPartial("meet when");
+        assertTrue(RamblerPauseResumeRuntime.pauseFromHost(context, keyboard));
+        RamblerLivePreviewRuntime.onListeningStopped();
+        RamblerLivePreviewRuntime.onS3AudioStreamEnd(mic);
+        assertTrue(RamblerPauseResumeRuntime.onVoiceText(keyboard, "Meet when", null, ""));
+        geminiAnswers();
+        int requests = sent.size();
+
+        goTo(field(InputType.TYPE_CLASS_TEXT, EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING));
+        assertTrue(RamblerPauseResumeRuntime.prepareResumeForExternalTrigger());
+        startTalking();
+        RamblerPauseResumeRuntime.onListeningStarted();
+        Random random = new Random(2);
+        say(OggSamples.sound(random, 48_000));
+        pass(2_600);
+        say(OggSamples.sound(random, 96_000));
+        geminiAnswers();
+        assertEquals(requests, sent.size());
+        mic.google.onPartial("at the harbor");
+        idle();
+        assertTrue(overlay.shown, overlay.shown.contains("at the harbor"));
     }
 
     @Test

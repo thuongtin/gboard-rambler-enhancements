@@ -237,10 +237,14 @@ final class RamblerGeminiTranscript {
             releaseHeld();
             Context context = host.ramblerLivePreviewS3Context();
             boolean continues = RamblerPauseResumeRuntime.isSessionActive();
+            boolean allowed = mayRecordInCurrentField();
             synchronized (LOCK) {
                 if (continues) {
-                    // Without the first part, Gemini's text would lose words.
-                    if (current != null) {
+                    // Gemini needs every part, or its text would lose words. One part it may not
+                    // hear leaves the whole dictation to Google.
+                    if (!allowed) {
+                        current = null;
+                    } else if (current != null) {
                         addJob(current, host);
                     }
                     return;
@@ -257,10 +261,7 @@ final class RamblerGeminiTranscript {
             if (!(forDictation || forPreview)) {
                 return;
             }
-            EditorInfo editor = RamblerTextPipeline.activeEditorInfoOrNull();
-            if (editor == null
-                    || RamblerLearnedFixesTracker.isSensitiveOrPasswordField(editor)
-                    || RamblerPostDictationByok.isCustomPromptInputActive()) {
+            if (!allowed) {
                 return;
             }
             Session session = new Session(context, forDictation);
@@ -271,6 +272,14 @@ final class RamblerGeminiTranscript {
         } catch (Throwable err) {
             RamblerLog.w(TAG, "Could not start", err);
         }
+    }
+
+    /** The user can change fields while paused, so this is asked for each part. */
+    private static boolean mayRecordInCurrentField() {
+        EditorInfo editor = RamblerTextPipeline.activeEditorInfoOrNull();
+        return editor != null
+                && !RamblerLearnedFixesTracker.isSensitiveOrPasswordField(editor)
+                && !RamblerPostDictationByok.isCustomPromptInputActive();
     }
 
     private static Job addJob(Session session, Object host) {
@@ -596,7 +605,8 @@ final class RamblerGeminiTranscript {
         if (around == null || around.before == null || around.after == null) {
             return selected == null || selected.isEmpty()
                     ? RamblerTranscriptMerge.Field.UNKNOWN
-                    : RamblerTranscriptMerge.Field.of("", "", selected);
+                    // The text around the selection is unknown, so it could be lost.
+                    : RamblerTranscriptMerge.Field.of("", "", (String) null);
         }
         return RamblerTranscriptMerge.Field.of(around.before, around.after, selected);
     }
