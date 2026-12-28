@@ -125,6 +125,13 @@ If Rambler suddenly feels much slower than stock GboardWu or sticks to English w
 - When **Minimize keyboard button** is enabled, Rambler uses the full panel over the keyboard area. Tap the **`⌄⌄` minimize arrow** on the Rambler bar to collapse back to your keys at any time, or **`✕`** to cancel dictation.
 - If you prefer Gboard's compact top toolbar that keeps your keys visible automatically, turn **OFF** **Dictating -> Dictation -> Minimize keyboard button**.
 
+### Gemini transcript is on, but I still get Google's words
+Open **Dictating -> Gemini transcript**. The first line under **Gemini** says what happened to your last dictation.
+- **Key or model problem:** tap **Test the connection**. It checks both without sending any sound.
+- **Gemini took too long:** choose a longer wait under **Longest wait**.
+- **Rambler changed existing text:** then its result is kept on purpose. To use Gemini for everything you say, turn on **Add new words only, never rewrite**.
+- It is never used in password and private fields.
+
 ### Hindi / Indic dictation comes out in Hinglish (Latin letters) instead of Devanagari
 Stock Rambler often romanizes Indic speech when your active keyboard layout uses Latin letters.
 - For automatic native-script conversion after dictation, set up an **AI service**, then open **AI -> Translate & AI actions** and turn on **Translate what I say** or add a **custom prompt** such as `Convert this to natural Hindi in Devanagari script`.

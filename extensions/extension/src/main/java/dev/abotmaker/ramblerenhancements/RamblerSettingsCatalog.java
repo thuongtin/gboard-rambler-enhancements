@@ -214,6 +214,52 @@ final class RamblerSettingsCatalog {
                 RamblerUiKit.IconType.HELP));
 
         if (RamblerDynamicConfig.FEATURE_LIVE_PREVIEW) {
+            String gemini = RamblerEnhancementsActivity.SECTION_GEMINI_TRANSCRIPT;
+            String geminiLabel = RamblerText.get(context, R.string.rambler_section_gemini_transcript);
+            if (RamblerDynamicConfig.FEATURE_PRODUCTIVITY_TOOLS) {
+                items.add(new SettingSearchItem(
+                        RamblerGeminiTranscriptPage.KEY_DICTATION, null, gemini, geminiLabel,
+                        RamblerText.get(context, R.string.rambler_gt_dictation_title),
+                        RamblerText.get(context, R.string.rambler_gt_dictation_summary),
+                        "gemini transcript transcription speech to text stt recognizer voice typing google",
+                        RamblerUiKit.IconType.TRANSCRIPT));
+            }
+            items.add(new SettingSearchItem(
+                    RamblerGeminiTranscriptPage.KEY_PREVIEW, null, gemini, geminiLabel,
+                    RamblerText.get(context, R.string.rambler_gt_preview_title),
+                    RamblerText.get(context, R.string.rambler_gt_preview_summary),
+                    "gemini transcript live preview",
+                    RamblerUiKit.IconType.TRANSCRIPT));
+            items.add(new SettingSearchItem(
+                    RamblerGeminiTranscriptPage.KEY_STATUS, null, gemini, geminiLabel,
+                    RamblerText.get(context, R.string.rambler_gt_key_ready),
+                    RamblerText.get(context, R.string.rambler_gt_key_missing_summary),
+                    "gemini transcript status api key",
+                    RamblerUiKit.IconType.TRANSCRIPT));
+            items.add(new SettingSearchItem(
+                    RamblerGeminiTranscriptPage.KEY_MODEL, null, gemini, geminiLabel,
+                    RamblerText.get(context, R.string.rambler_gt_model_title),
+                    RamblerText.get(context, R.string.rambler_gt_test_summary),
+                    "gemini transcribe model",
+                    RamblerUiKit.IconType.TRANSCRIPT));
+            items.add(new SettingSearchItem(
+                    RamblerGeminiTranscriptPage.KEY_TEST, null, gemini, geminiLabel,
+                    RamblerText.get(context, R.string.rambler_gt_test_title),
+                    RamblerText.get(context, R.string.rambler_gt_test_summary),
+                    "gemini transcript test connection",
+                    RamblerUiKit.IconType.TRANSCRIPT));
+            items.add(new SettingSearchItem(
+                    RamblerGeminiTranscriptPage.KEY_FALLBACK, null, gemini, geminiLabel,
+                    RamblerText.get(context, R.string.rambler_gt_fallback_title),
+                    RamblerText.get(context, R.string.rambler_gt_fallback_summary),
+                    "gemini transcript fallback offline error google",
+                    RamblerUiKit.IconType.TRANSCRIPT));
+            items.add(new SettingSearchItem(
+                    RamblerGeminiTranscriptPage.KEY_WAIT, null, gemini, geminiLabel,
+                    RamblerText.get(context, R.string.rambler_gt_wait_title),
+                    RamblerText.get(context, R.string.rambler_gt_wait_summary),
+                    "gemini transcript timeout wait seconds",
+                    RamblerUiKit.IconType.TRANSCRIPT));
             String sec = RamblerEnhancementsActivity.SECTION_LIVE_PREVIEW;
             String secLabel = RamblerText.get(context, R.string.rambler_section_live_preview);
             items.add(new SettingSearchItem(

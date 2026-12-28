@@ -291,6 +291,7 @@ public final class RamblerDictationStats {
         }
         RamblerLog.i("Dictation", "start");
         RamblerLearnedFixesTracker.onVoiceStart();
+        RamblerGeminiTranscript.onDictationStarted();
         RamblerPauseResumeRuntime.onListeningStarted();
         RamblerPostDictationByok.onNewDictationStarted();
         RamblerWaveformRuntime.onVoiceStart();
@@ -331,6 +332,7 @@ public final class RamblerDictationStats {
      * active-session guard ("Aborting Jetson session.").
      */
     public static void onVoiceAbort() {
+        RamblerGeminiTranscript.onDictationAborted();
         boolean shouldPlayCancelCue = false;
         try {
             long now = clock.elapsedRealtime();

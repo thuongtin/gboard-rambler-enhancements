@@ -997,9 +997,9 @@ final class RamblerPauseResumeRuntime {
             showPausedAgain(elapsed);
         };
         if (postIfNeeded || Looper.myLooper() != Looper.getMainLooper()) {
-            MAIN.post(deliverTask);
+            MAIN.post(() -> RamblerGeminiTranscript.whenReady(deliverTask));
         } else {
-            deliverTask.run();
+            RamblerGeminiTranscript.whenReady(deliverTask);
         }
     }
 

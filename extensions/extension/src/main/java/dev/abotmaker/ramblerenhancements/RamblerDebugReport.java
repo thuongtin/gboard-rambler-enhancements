@@ -84,6 +84,12 @@ final class RamblerDebugReport {
         line(out, "live preview language", () -> RamblerEnhancementsSettings.readLivePreviewLanguageMode(c));
         flag(out, "live preview compact", () -> RamblerEnhancementsSettings.readLivePreviewCompact(c));
         flag(out, "live preview show while waiting", () -> RamblerEnhancementsSettings.readLivePreviewShowWhileWaiting(c));
+        flag(out, "gemini transcript dictation", () -> RamblerGeminiTranscriptSettings.readForDictation(c));
+        flag(out, "gemini transcript preview", () -> RamblerGeminiTranscriptSettings.readForPreview(c));
+        flag(out, "gemini transcript fallback", () -> RamblerGeminiTranscriptSettings.readFallback(c));
+        line(out, "gemini transcript wait seconds", () -> RamblerGeminiTranscriptSettings.readWaitSeconds(c));
+        line(out, "gemini transcript model", () -> RamblerGeminiTranscriptSettings.readModel(c));
+        line(out, "gemini transcript last outcome", () -> RamblerGeminiTranscriptSettings.readOutcomeCode(c));
         flag(out, "app context", () -> RamblerEnhancementsSettings.readAppContextEnabled(c));
         flag(out, "auto retry", () -> RamblerEnhancementsSettings.readAutoParallelRetryEnabled(c));
         line(out, "max session seconds", () -> RamblerEnhancementsSettings.readMaxSessionSeconds(c));

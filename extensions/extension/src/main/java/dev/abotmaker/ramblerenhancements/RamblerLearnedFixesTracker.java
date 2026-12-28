@@ -578,6 +578,8 @@ public final class RamblerLearnedFixesTracker {
      * hides or leaves the field.
      */
     public static void onExtensionDeactivate() {
+        // The text can only go into the field before Gboard leaves it.
+        RamblerGeminiTranscript.releaseHeld();
         RamblerPauseResumeRuntime.onFieldLeft();
         if (!RamblerDynamicConfig.FEATURE_PRODUCTIVITY_TOOLS) {
             return;
@@ -795,6 +797,11 @@ public final class RamblerLearnedFixesTracker {
     }
 
     // ---- Reflection adapters for pcn / pdx / pdg / pdl ----
+
+    /** Up to {@code reach} characters on each side of the cursor, or null when unreadable. */
+    static SurroundingText readAround(Object pcn, int reach) {
+        return readSurroundingFromPcn(pcn, reach);
+    }
 
     private static SurroundingText readSurroundingFromPcn(Object pcn, int reach) {
         if (pcn == null || reach <= 0) {

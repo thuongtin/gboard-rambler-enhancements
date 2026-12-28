@@ -106,6 +106,7 @@ public final class RamblerBackupManager {
                     RamblerEnhancementsSettings.readLivePreviewCompact(context));
             behavior.put("livePreviewShowWhileWaiting",
                     RamblerEnhancementsSettings.readLivePreviewShowWhileWaiting(context));
+            RamblerGeminiTranscriptSettings.exportTo(context, behavior);
             behavior.put("maxSessionSeconds",
                     RamblerEnhancementsSettings.readMaxSessionSeconds(context));
             behavior.put("stripTrailingPeriod",
@@ -422,6 +423,7 @@ public final class RamblerBackupManager {
                             context, behavior.optBoolean("livePreviewShowWhileWaiting",
                                     RamblerEnhancementsSettings.DEFAULT_LIVE_PREVIEW_SHOW_WHILE_WAITING));
                 }
+                RamblerGeminiTranscriptSettings.importFrom(context, behavior);
                 if (behavior.has("maxSessionSeconds")) {
                     RamblerEnhancementsSettings.writeMaxSessionSeconds(
                             context, behavior.optInt("maxSessionSeconds", 0));

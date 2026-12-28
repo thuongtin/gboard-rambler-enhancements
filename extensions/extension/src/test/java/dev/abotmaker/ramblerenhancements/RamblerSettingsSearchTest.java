@@ -41,7 +41,7 @@ import java.util.regex.Pattern;
 public class RamblerSettingsSearchTest {
     private static final String[] PAGES = {
             "waveform", "custom_instructions", "writing_tools", "behavior", "productivity",
-            "post_ai", "dictionary", "history", "backup"};
+            "post_ai", "dictionary", "history", "backup", "gemini_transcript"};
 
     /** Short messages, errors, screen reader labels, and texts shown on the keyboard itself. */
     private static final Pattern NOT_A_SETTING = Pattern.compile(

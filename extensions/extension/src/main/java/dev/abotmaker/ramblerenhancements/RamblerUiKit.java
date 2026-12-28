@@ -50,6 +50,7 @@ final class RamblerUiKit {
     enum IconType {
         WAVEFORM,
         LIVE_PREVIEW,
+        TRANSCRIPT,
         INSTRUCTIONS,
         AI_REWRITE,
         AI_ACTIONS,
@@ -1206,6 +1207,18 @@ final class RamblerUiKit {
                     canvas.drawCircle(ox + s * 0.27f, oy + s * 0.50f, s * 0.085f, fillPaint);
                     canvas.drawLine(ox + s * 0.44f, oy + s * 0.42f, ox + s * 0.76f, oy + s * 0.42f, paint);
                     canvas.drawLine(ox + s * 0.44f, oy + s * 0.58f, ox + s * 0.66f, oy + s * 0.58f, paint);
+                    break;
+                }
+                case TRANSCRIPT: {
+                    // Microphone next to the lines it was turned into
+                    rect.set(ox + s * 0.16f, oy + s * 0.12f, ox + s * 0.40f, oy + s * 0.58f);
+                    canvas.drawRoundRect(rect, s * 0.12f, s * 0.12f, paint);
+                    rect.set(ox + s * 0.06f, oy + s * 0.26f, ox + s * 0.50f, oy + s * 0.72f);
+                    canvas.drawArc(rect, 0f, 180f, false, paint);
+                    canvas.drawLine(ox + s * 0.28f, oy + s * 0.72f, ox + s * 0.28f, oy + s * 0.88f, paint);
+                    canvas.drawLine(ox + s * 0.64f, oy + s * 0.28f, ox + s * 0.94f, oy + s * 0.28f, paint);
+                    canvas.drawLine(ox + s * 0.64f, oy + s * 0.50f, ox + s * 0.94f, oy + s * 0.50f, paint);
+                    canvas.drawLine(ox + s * 0.64f, oy + s * 0.72f, ox + s * 0.82f, oy + s * 0.72f, paint);
                     break;
                 }
                 case INSTRUCTIONS: {
