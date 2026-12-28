@@ -106,6 +106,7 @@ public final class RamblerBackupManager {
                     RamblerEnhancementsSettings.readLivePreviewCompact(context));
             behavior.put("livePreviewShowWhileWaiting",
                     RamblerEnhancementsSettings.readLivePreviewShowWhileWaiting(context));
+            RamblerGeminiTranscriptSettings.exportTo(context, behavior);
             behavior.put("maxSessionSeconds",
                     RamblerEnhancementsSettings.readMaxSessionSeconds(context));
             behavior.put("stripTrailingPeriod",
@@ -207,6 +208,8 @@ public final class RamblerBackupManager {
             root.put("snippets", new JSONArray(
                     RamblerTextPipeline.serializeSnippetsJson(
                             RamblerTextPipeline.readSnippets(context))));
+            root.put(RamblerGeminiVocabulary.BACKUP_KEY,
+                    RamblerGeminiVocabulary.toJson(RamblerGeminiVocabulary.read(context)));
             root.put("replaceRules", new JSONArray(
                     RamblerTextPipeline.serializeReplaceRulesJson(
                             RamblerTextPipeline.readReplaceRules(context))));
@@ -422,6 +425,7 @@ public final class RamblerBackupManager {
                             context, behavior.optBoolean("livePreviewShowWhileWaiting",
                                     RamblerEnhancementsSettings.DEFAULT_LIVE_PREVIEW_SHOW_WHILE_WAITING));
                 }
+                RamblerGeminiTranscriptSettings.importFrom(context, behavior);
                 if (behavior.has("maxSessionSeconds")) {
                     RamblerEnhancementsSettings.writeMaxSessionSeconds(
                             context, behavior.optInt("maxSessionSeconds", 0));
@@ -688,6 +692,12 @@ public final class RamblerBackupManager {
             if (snippetsArr != null) {
                 RamblerTextPipeline.writeSnippets(
                         context, RamblerTextPipeline.parseSnippetsJson(snippetsArr.toString()));
+                restoredSections++;
+            }
+            JSONArray vocabulary = root.optJSONArray(RamblerGeminiVocabulary.BACKUP_KEY);
+            if (vocabulary != null) {
+                RamblerGeminiVocabulary.write(
+                        context, RamblerGeminiVocabulary.fromJson(vocabulary));
                 restoredSections++;
             }
             JSONArray replaceArr = root.optJSONArray("replaceRules");

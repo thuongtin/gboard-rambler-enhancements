@@ -233,6 +233,13 @@ public final class RamblerTextPipeline {
                     ? editorInfo.packageName
                     : RamblerFlagRuntime.getActivePackageName();
 
+            RamblerGeminiTranscript.Outcome transcript =
+                    RamblerGeminiTranscript.applyFinal(ctx, pcn, editorInfo, rawText);
+            if (transcript.withheld) {
+                return transcript.text;
+            }
+            rawText = transcript.text;
+
             RamblerLearnedFixesTracker.SurroundingText preAnchors = null;
             if (RamblerEnhancementsSettings.readAutoLearnFixesEnabled(ctx)
                     && !RamblerLearnedFixesTracker.isSensitiveOrPasswordField(editorInfo)) {

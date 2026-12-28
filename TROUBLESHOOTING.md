@@ -125,6 +125,19 @@ If Rambler suddenly feels much slower than stock GboardWu or sticks to English w
 - When **Minimize keyboard button** is enabled, Rambler uses the full panel over the keyboard area. Tap the **`⌄⌄` minimize arrow** on the Rambler bar to collapse back to your keys at any time, or **`✕`** to cancel dictation.
 - If you prefer Gboard's compact top toolbar that keeps your keys visible automatically, turn **OFF** **Dictating -> Dictation -> Minimize keyboard button**.
 
+### Gemini transcript is on, but I still get Google's words
+Open **Dictating -> Gemini transcript**. The first line under **Gemini** says what happened to your last dictation.
+- **Key or model problem:** tap **Test the connection**. It checks both without sending any sound.
+- **Gemini took too long:** choose a longer wait under **Longest wait**.
+- **Rambler's result was kept:** it changed existing text, or the app doesn't show Rambler what is already in the field. To use Gemini for everything you say, turn on **Add new words only, never rewrite**.
+- It is never used in password and private fields. If you pause and continue in one, Google writes the whole dictation.
+
+### Gemini transcript writes the wrong language or misspells a name
+Both are fixed under **Dictating -> Gemini transcript -> Language and words**.
+- **Wrong language:** choose yours under **Default language**.
+- **Wrong spelling:** add the name under **Gemini vocabulary**. If it still comes out wrong, put what you got into **Sounds like**.
+- Your term is only used for whole words. If you pause in the middle of a name, it isn't corrected.
+
 ### Hindi / Indic dictation comes out in Hinglish (Latin letters) instead of Devanagari
 Stock Rambler often romanizes Indic speech when your active keyboard layout uses Latin letters.
 - For automatic native-script conversion after dictation, set up an **AI service**, then open **AI -> Translate & AI actions** and turn on **Translate what I say** or add a **custom prompt** such as `Convert this to natural Hindi in Devanagari script`.

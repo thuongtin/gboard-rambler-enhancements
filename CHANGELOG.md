@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+### ✨ New Features
+
+* **Gboard - Gemini transcript (experimental):** Let Gemini write down what you say instead of Google, with your own Gemini key. Use it for voice typing, for the live preview, or both. If Gemini can't be reached or takes too long, Google's words are used, or nothing is inserted if you prefer that
+* **Gboard - Gemini vocabulary:** Give Gemini up to 1,000 names and terms to spell correctly. Each term can list what it sounds like, for example "or car" for **Orca**, and those spellings are corrected in what Gemini writes. Switch terms off one by one, search them, or bring them in from a `.txt` file
+* **Gboard - Default language for Gemini transcript:** Choose the language you speak, such as English or Tiếng Việt, follow the keyboard, or let Gemini detect it
+* **Gboard - How to enable:** Gemini transcript is off at first. Turn it on under **Rambler Enhancements -> Dictating -> Gemini transcript**. It uses the Gemini key saved under **AI service**, and **Test the connection** checks the key and the model. The language and the vocabulary are under **Language and words** on the same page
+
 ## [4.1.0](https://github.com/abotmaker/gboard-rambler-enhancements/compare/v4.0.0...v4.1.0) (2026-12-28)
 
 **See your words as you talk, use more than one AI key, and patch with the newest Morphe version again.** Your settings stay the same when you update. It's still a good idea to save a backup first under **Backup & restore**.

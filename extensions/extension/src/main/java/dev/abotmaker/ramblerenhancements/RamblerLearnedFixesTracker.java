@@ -35,10 +35,17 @@ public final class RamblerLearnedFixesTracker {
     public static final class SurroundingText {
         public final String before;
         public final String after;
+        /** The keyboard's object both were read from, if any. */
+        final Object source;
 
         public SurroundingText(String before, String after) {
+            this(before, after, null);
+        }
+
+        SurroundingText(String before, String after, Object source) {
             this.before = before;
             this.after = after;
+            this.source = source;
         }
     }
 
@@ -578,6 +585,8 @@ public final class RamblerLearnedFixesTracker {
      * hides or leaves the field.
      */
     public static void onExtensionDeactivate() {
+        // The text can only go into the field before Gboard leaves it.
+        RamblerGeminiTranscript.releaseHeld();
         RamblerPauseResumeRuntime.onFieldLeft();
         if (!RamblerDynamicConfig.FEATURE_PRODUCTIVITY_TOOLS) {
             return;
@@ -796,6 +805,11 @@ public final class RamblerLearnedFixesTracker {
 
     // ---- Reflection adapters for pcn / pdx / pdg / pdl ----
 
+    /** Up to {@code reach} characters on each side of the cursor, or null when unreadable. */
+    static SurroundingText readAround(Object pcn, int reach) {
+        return readSurroundingFromPcn(pcn, reach);
+    }
+
     private static SurroundingText readSurroundingFromPcn(Object pcn, int reach) {
         if (pcn == null || reach <= 0) {
             return null;
@@ -872,7 +886,7 @@ public final class RamblerLearnedFixesTracker {
             Object afterObj = afterM.invoke(pdx);
             String before = beforeObj == null ? null : beforeObj.toString();
             String after = afterObj == null ? null : afterObj.toString();
-            return new SurroundingText(before, after);
+            return new SurroundingText(before, after, pdx);
         } catch (Throwable ignored) {
             return null;
         }

@@ -771,6 +771,15 @@ final class RamblerSettingsSearch {
                 words.addLine(word);
             }
         }
+        Entry terms = byKey(all, RamblerEnhancementsActivity.SECTION_GEMINI_VOCABULARY,
+                RamblerGeminiVocabularyPage.KEY_TERMS);
+        if (terms != null) {
+            for (RamblerGeminiVocabulary.Term term : RamblerGeminiVocabulary.read(context)) {
+                terms.addLine(term.soundsLike.isEmpty()
+                        ? term.text
+                        : term.text + ": " + String.join(", ", term.soundsLike));
+            }
+        }
         Entry fixes = byKey(all, RamblerEnhancementsActivity.SECTION_PRODUCTIVITY, "learned_fixes");
         if (fixes != null) {
             for (RamblerLearnedFixes.FixRecord record : RamblerLearnedFixes.readRecords(context)) {

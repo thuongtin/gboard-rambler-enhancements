@@ -156,6 +156,11 @@ public final class RamblerLivePreviewRuntime {
     private static final StringBuilder COMMITTED_SEGMENTS = new StringBuilder();
     private static String currentPartial = "";
     private static String lastRenderedKey = "";
+    /** The session whose words come from Gemini. Google's are kept aside in case it fails. */
+    private static long geminiSessionId = 0L;
+    private static String wordsBeforeGemini = "";
+    private static final StringBuilder GOOGLE_SEGMENTS = new StringBuilder();
+    private static String googlePartial = "";
 
     private RamblerLivePreviewRuntime() {
     }
@@ -173,6 +178,10 @@ public final class RamblerLivePreviewRuntime {
             COMMITTED_SEGMENTS.setLength(0);
             currentPartial = "";
             lastRenderedKey = "";
+            geminiSessionId = 0L;
+            wordsBeforeGemini = "";
+            GOOGLE_SEGMENTS.setLength(0);
+            googlePartial = "";
         }
         mainRunner = ANDROID_MAIN_RUNNER;
         overlaySink = ANDROID_OVERLAY;
@@ -388,6 +397,7 @@ public final class RamblerLivePreviewRuntime {
         if (host == null || kpp == null) {
             return;
         }
+        RamblerGeminiTranscript.onRecordingStarting(host);
         try {
             if (!host.ramblerLivePreviewIsJetson()) {
                 return;
@@ -487,6 +497,7 @@ public final class RamblerLivePreviewRuntime {
         if (host == null || packet == null) {
             return;
         }
+        RamblerGeminiTranscript.onAudioPacket(host, packet);
         PreviewStreamState state;
         synchronized (LOCK) {
             state = ACTIVE_STREAMS.get(host);
@@ -510,6 +521,7 @@ public final class RamblerLivePreviewRuntime {
         if (host == null) {
             return;
         }
+        RamblerGeminiTranscript.onRecordingEnded(host);
         PreviewStreamState state;
         synchronized (LOCK) {
             PENDING_KPP.remove(host);
@@ -523,6 +535,7 @@ public final class RamblerLivePreviewRuntime {
         if (host == null) {
             return;
         }
+        RamblerGeminiTranscript.onConnectionClosed(host);
         PreviewStreamState state;
         synchronized (LOCK) {
             PENDING_KPP.remove(host);
@@ -627,6 +640,84 @@ public final class RamblerLivePreviewRuntime {
                 });
     }
 
+    // ---- Words from Gemini ----
+
+    /** Lets Gemini write the words of this recording. Returns 0 when none is running yet. */
+    static long claimForGemini() {
+        synchronized (LOCK) {
+            if (!listeningActive) {
+                return 0L;
+            }
+            geminiSessionId = activeSessionId;
+            wordsBeforeGemini = COMMITTED_SEGMENTS.toString();
+            GOOGLE_SEGMENTS.setLength(0);
+            GOOGLE_SEGMENTS.append(wordsBeforeGemini);
+            googlePartial = currentPartial;
+            return activeSessionId;
+        }
+    }
+
+    static void showFromGemini(long sessionId, String settled, String partial) {
+        synchronized (LOCK) {
+            if (!isGeminiSessionLocked(sessionId) || (settled.isEmpty() && partial.isEmpty())) {
+                return;
+            }
+            COMMITTED_SEGMENTS.setLength(0);
+            COMMITTED_SEGMENTS.append(wordsBeforeGemini);
+            appendWithSpace(COMMITTED_SEGMENTS, settled);
+            currentPartial = partial;
+        }
+        renderWords(sessionId);
+    }
+
+    /** Gemini gave up on this recording. */
+    static void returnToGoogle(long sessionId, boolean showGoogleWords) {
+        synchronized (LOCK) {
+            if (!showGoogleWords || !isGeminiSessionLocked(sessionId)) {
+                return;
+            }
+            geminiSessionId = 0L;
+            COMMITTED_SEGMENTS.setLength(0);
+            COMMITTED_SEGMENTS.append(GOOGLE_SEGMENTS);
+            currentPartial = googlePartial;
+            if (COMMITTED_SEGMENTS.length() == 0 && currentPartial.isEmpty()) {
+                return;
+            }
+        }
+        renderWords(sessionId);
+    }
+
+    private static boolean isGeminiSessionLocked(long sessionId) {
+        return sessionId != 0L && sessionId == geminiSessionId && sessionId == activeSessionId
+                && (listeningActive || heldForPause);
+    }
+
+    /** Hides the preview that {@link RamblerGeminiTranscript#deferPreviewDismissal} kept up. */
+    static void hideAfterProcessing() {
+        synchronized (LOCK) {
+            if (listeningActive || heldForPause || !overlayVisible) {
+                return;
+            }
+            overlayVisible = false;
+        }
+        hideOverlaySafely();
+    }
+
+    private static void renderWords(final long sessionId) {
+        final String committed;
+        final String partial;
+        synchronized (LOCK) {
+            committed = COMMITTED_SEGMENTS.toString();
+            partial = currentPartial;
+            String key = committed + "\u0000" + partial;
+            if (key.equals(lastRenderedKey)) {
+                return;
+            }
+            lastRenderedKey = key;
+        }
+        postWords(sessionId, committed, partial);
+    }
+
     private static void handlePreviewUpdate(
             final long sessionId,
             String text,
@@ -650,6 +741,13 @@ public final class RamblerLivePreviewRuntime {
                 firstPartialLogged = true;
                 firstPartialElapsedMs = Math.max(0L, (System.nanoTime() - streamOpenedAtNs) / 1_000_000L);
             }
+            if (sessionId == geminiSessionId) {
+                if (isFinalSegment) {
+                    appendWithSpace(GOOGLE_SEGMENTS, trimmed);
+                }
+                googlePartial = isFinalSegment ? "" : trimmed;
+                return;
+            }
             if (isFinalSegment) {
                 appendWithSpace(COMMITTED_SEGMENTS, trimmed);
                 currentPartial = "";
@@ -670,6 +768,11 @@ public final class RamblerLivePreviewRuntime {
                     "First live preview text in " + firstPartialElapsedMs
                             + "ms (session=" + sessionId + ", len=" + trimmed.length() + ")");
         }
+        postWords(sessionId, committedSnapshot, partialSnapshot);
+    }
+
+    private static void postWords(
+            final long sessionId, final String committedSnapshot, final String partialSnapshot) {
         runOnMain(new Runnable() {
             @Override
             public void run() {
@@ -702,11 +805,18 @@ public final class RamblerLivePreviewRuntime {
             }
             listeningActive = false;
             wasVisible = overlayVisible;
+        }
+        if (!wasVisible) {
+            return;
+        }
+        if (RamblerGeminiTranscript.deferPreviewDismissal()) {
+            runOnMain(() -> overlaySink.markProcessing());
+            return;
+        }
+        synchronized (LOCK) {
             overlayVisible = false;
         }
-        if (wasVisible) {
-            hideOverlaySafely();
-        }
+        hideOverlaySafely();
     }
 
     private static void hideOverlaySafely() {
@@ -801,7 +911,8 @@ public final class RamblerLivePreviewRuntime {
                 if (state != null) {
                     state.closed = true;
                 }
-                if (sessionId == activeSessionId && overlayVisible && !heldForPause) {
+                if (sessionId == activeSessionId && overlayVisible && !heldForPause
+                        && sessionId != geminiSessionId) {
                     overlayVisible = false;
                     shouldHide = true;
                 }

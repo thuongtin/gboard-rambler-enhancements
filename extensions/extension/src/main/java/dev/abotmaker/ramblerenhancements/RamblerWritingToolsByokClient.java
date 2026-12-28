@@ -1385,7 +1385,7 @@ public final class RamblerWritingToolsByokClient {
         return first.optString("text", "").trim();
     }
 
-    private static String extractErrorMessage(String responseBody) {
+    static String extractErrorMessage(String responseBody) {
         if (responseBody == null || responseBody.trim().isEmpty()) {
             return "";
         }

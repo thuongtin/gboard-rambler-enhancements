@@ -121,7 +121,7 @@ public final class RamblerRotationRuntime {
         }
         Detached pending = DETACHED.get(host);
         if (pending == null) {
-            return false;
+            return RamblerGeminiTranscript.holdFinal(host, result, mode, extra);
         }
         String text = host.ramblerRotationText(result);
         if (text != null) {
