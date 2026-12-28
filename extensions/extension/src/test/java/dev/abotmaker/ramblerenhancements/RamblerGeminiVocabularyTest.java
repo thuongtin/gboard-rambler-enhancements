@@ -27,6 +27,7 @@ import org.robolectric.Robolectric;
 import org.robolectric.RobolectricTestRunner;
 import org.robolectric.RuntimeEnvironment;
 import org.robolectric.Shadows;
+import org.robolectric.android.controller.ActivityController;
 import org.robolectric.annotation.Config;
 import org.robolectric.shadows.ShadowAlertDialog;
 
@@ -448,6 +449,36 @@ public final class RamblerGeminiVocabularyTest {
                 RamblerGeminiVocabulary.read(context))));
         assertTrue(shownIn(activity.getContentContainerForTesting())
                 .contains("3 of 1000 terms, 2 in use."));
+    }
+
+    @Test
+    public void theTranscriptPageShowsWhatChangedOnTheVocabularyPage() {
+        ActivityController<RamblerEnhancementsActivity> transcript = Robolectric.buildActivity(
+                RamblerEnhancementsActivity.class,
+                new Intent(context, RamblerEnhancementsActivity.class).putExtra(
+                        RamblerEnhancementsActivity.EXTRA_SECTION,
+                        RamblerEnhancementsActivity.SECTION_GEMINI_TRANSCRIPT)).setup();
+        idle();
+        RamblerEnhancementsActivity page = transcript.get();
+        String before = shownIn(page.getContentContainerForTesting());
+        assertTrue(before, before.contains("No terms yet."));
+        assertTrue(before, before.contains("Detect automatically."));
+
+        page.findRegisteredRowForTesting(RamblerGeminiTranscriptPage.KEY_VOCABULARY).performClick();
+        assertEquals(RamblerEnhancementsActivity.SECTION_GEMINI_VOCABULARY,
+                Shadows.shadowOf(page).getNextStartedActivity()
+                        .getStringExtra(RamblerEnhancementsActivity.EXTRA_SECTION));
+        transcript.pause().stop();
+        RamblerGeminiVocabulary.write(context, Collections.singletonList(term("Orca", "or car")));
+        RamblerGeminiTranscriptSettings.writeLanguage(context, "vi-VN");
+        transcript.restart().start().resume();
+        idle();
+
+        String after = shownIn(page.getContentContainerForTesting());
+        assertTrue(after, after.contains("1 of 1000 terms, 1 in use."));
+        assertFalse(after, after.contains("No terms yet."));
+        assertTrue(after, after.contains(RamblerGeminiLanguages.label(context, "vi-VN")));
+        assertFalse(after, after.contains("Detect automatically."));
     }
 
     @Test

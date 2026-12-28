@@ -328,8 +328,10 @@ public final class RamblerEnhancementsActivity extends Activity {
             return;
         }
         // Only rebuild on resume when returning to the Hub (to pick up subpage badge changes)
-        // or to a list/stats page that could have changed while away.
+        // or to a list/stats page that could have changed while away. Every page is its own
+        // activity, so a page that shows what another page changes must be listed here.
         if (activeSection == null
+                || SECTION_GEMINI_TRANSCRIPT.equals(activeSection)
                 || SECTION_HISTORY.equals(activeSection)
                 || SECTION_HISTORY_LIST.equals(activeSection)
                 || SECTION_CUSTOM_INSTRUCTIONS.equals(activeSection)
