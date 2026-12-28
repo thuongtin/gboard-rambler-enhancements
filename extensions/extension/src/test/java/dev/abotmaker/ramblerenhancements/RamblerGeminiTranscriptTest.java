@@ -654,6 +654,69 @@ public class RamblerGeminiTranscriptTest {
         }
     }
 
+    private static String ended(String words, String reason) {
+        return "{\"candidates\":[{\"content\":{\"parts\":[{\"text\":\"" + words
+                + "\"}]},\"finishReason\":\"" + reason + "\"}]}";
+    }
+
+    @Test
+    public void anUnfinishedTranscriptNeverReplacesGooglesWords() {
+        RamblerDynamicConfig.FEATURE_CURSOR_EDITING = true;
+        RamblerEnhancementsSettings.writeHistoryEnabled(context, true);
+        String google = "Meet when at the harbor.";
+        String blocked = "{\"promptFeedback\":{\"blockReason\":\"SAFETY\"},"
+                + transcript("Meet Nguyen").substring(1);
+        for (boolean appendOnly : new boolean[] {false, true}) {
+            RamblerFlagRuntime.setAppendOnlyOverrideForTesting(appendOnly);
+            for (boolean fallback : new boolean[] {true, false}) {
+                RamblerGeminiTranscriptSettings.writeFallback(context, fallback);
+                for (String body : new String[] {
+                        ended("Meet Nguyen", "MAX_TOKENS"), ended("Meet Nguyen", "SAFETY"),
+                        ended("Meet Nguyen", "OTHER"), blocked}) {
+                    String name = body + " append only " + appendOnly + " fallback " + fallback;
+                    RamblerEnhancementsSettings.preferencesOrNull(context).edit()
+                            .remove(RamblerTextPipeline.PREF_KEY_HISTORY_JSON).commit();
+                    answer(200, body);
+                    dictate();
+                    googleHeard(google);
+                    geminiAnswers();
+                    assertEquals(name, fallback ? google : "", keyboard.inserted);
+                    assertEquals(name, "INCOMPLETE",
+                            RamblerGeminiTranscriptSettings.readOutcomeCode(context));
+                    if (!fallback) {
+                        assertTrue(name, RamblerEnhancementsSettings.preferencesOrNull(context)
+                                .getString(RamblerTextPipeline.PREF_KEY_HISTORY_JSON, "")
+                                .contains(google));
+                    }
+                }
+                answer(200, ended("Meet Nguyen at the harbour.", "STOP"));
+                dictate();
+                googleHeard(google);
+                geminiAnswers();
+                assertEquals("Meet Nguyen at the harbour.", keyboard.inserted);
+                assertTrue(RamblerGeminiTranscriptSettings.readOutcomeCode(context)
+                        .startsWith("OK:"));
+            }
+        }
+    }
+
+    @Test
+    public void anUnfinishedPartOfAPausedDictationIsNotUsed() {
+        for (boolean fallback : new boolean[] {true, false}) {
+            RamblerGeminiTranscriptSettings.writeFallback(context, fallback);
+            for (boolean first : new boolean[] {true, false}) {
+                answer(200, ended("Meet", first ? "MAX_TOKENS" : "STOP"));
+                talkAndPause("Meet when", 1);
+                answer(200, ended("at the", first ? "STOP" : "MAX_TOKENS"));
+                resumeAndTalk(2);
+                assertFalse(googleHeard("at the harbor."));
+                assertEquals("first " + first + " fallback " + fallback,
+                        fallback ? "Meet when at the harbor." : "", keyboard.inserted);
+                RamblerPauseResumeRuntime.resetForTesting();
+            }
+        }
+    }
+
     @Test
     public void aSilentPartIsLeftOut() {
         for (boolean fallback : new boolean[] {true, false}) {

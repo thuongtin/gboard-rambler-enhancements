@@ -767,6 +767,7 @@
     <string name="rambler_gt_err_late">Gemini took too long.</string>
     <string name="rambler_gt_err_not_dictation">Rambler\'s result was kept, because it could contain text that was already there.</string>
     <string name="rambler_gt_err_refused">Gemini did not write down this recording.</string>
+    <string name="rambler_gt_err_incomplete">Gemini wrote down only a part of this recording.</string>
     <string name="rambler_gt_err_kept">%1$s Google\'s words were used.</string>
     <string name="rambler_gt_err_withheld">%1$s Nothing was inserted.</string>
     <string name="rambler_beh_duration_title">Maximum length</string>

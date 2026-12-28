@@ -35,11 +35,14 @@ final class RamblerGeminiTranscript {
 
     /** Why Gemini's words were not used. */
     enum Problem {
-        NO_KEY, NO_AUDIO, LATE, NOT_DICTATION, REFUSED,
+        NO_KEY, NO_AUDIO, LATE, NOT_DICTATION, REFUSED, INCOMPLETE,
         // The rest have the names of RamblerByokError.Kind.
         OFFLINE, TIMEOUT, BAD_KEY, RATE_LIMIT, BAD_MODEL, TOO_LONG, SERVER, EMPTY, OTHER;
 
         static Problem of(CallResult result) {
+            if (RamblerGeminiTranscribeClient.isIncomplete(result)) {
+                return INCOMPLETE;
+            }
             return RamblerGeminiTranscribeClient.isRefusal(result)
                     ? REFUSED : valueOf(RamblerByokError.classify(result).name());
         }
@@ -57,6 +60,8 @@ final class RamblerGeminiTranscript {
                     return RamblerText.get(context, R.string.rambler_gt_err_not_dictation);
                 case REFUSED:
                     return RamblerText.get(context, R.string.rambler_gt_err_refused);
+                case INCOMPLETE:
+                    return RamblerText.get(context, R.string.rambler_gt_err_incomplete);
                 case OFFLINE:
                     return RamblerText.format(context, R.string.rambler_err_offline, service);
                 case TIMEOUT:

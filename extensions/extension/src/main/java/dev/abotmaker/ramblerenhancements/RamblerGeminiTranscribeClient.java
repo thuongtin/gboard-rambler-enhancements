@@ -32,6 +32,7 @@ final class RamblerGeminiTranscribeClient {
     private static final int CONNECT_TIMEOUT_MS = 8_000;
     private static final int TEST_TIMEOUT_MS = 15_000;
     private static final String REFUSED = "Refused";
+    private static final String INCOMPLETE = "Incomplete response";
     private static final int MAX_RESPONSE_BYTES = 2 * 1024 * 1024;
 
     interface Transport {
@@ -124,9 +125,13 @@ final class RamblerGeminiTranscribeClient {
                         elapsed);
             }
             String text = wantsText ? parseTranscript(response.body) : "";
+            if (wantsText && wasStopped(response.body)) {
+                // Part of the words must not stand in for all of them.
+                return CallResult.fail(
+                        text.isEmpty() ? REFUSED : INCOMPLETE, response.statusCode, elapsed);
+            }
             return wantsText && text.isEmpty()
-                    ? CallResult.fail(wasStopped(response.body) ? REFUSED : "Empty response",
-                            response.statusCode, elapsed)
+                    ? CallResult.fail("Empty response", response.statusCode, elapsed)
                     : CallResult.ok(text, response.statusCode, elapsed);
         } catch (Throwable err) {
             // The class name comes first: RamblerByokError tells offline from slow by it.
@@ -181,6 +186,11 @@ final class RamblerGeminiTranscribeClient {
     /** True when Gemini answered but would not write the recording down. */
     static boolean isRefusal(CallResult result) {
         return !result.success && REFUSED.equals(result.errorSummary);
+    }
+
+    /** True when Gemini wrote down only a part of the recording. */
+    static boolean isIncomplete(CallResult result) {
+        return !result.success && INCOMPLETE.equals(result.errorSummary);
     }
 
     /** True when a response was blocked or ended for another reason than being complete. */
