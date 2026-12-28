@@ -98,4 +98,69 @@ public class RamblerOggAudioTest {
                 RamblerOggAudio.excerpt(cut, headers.length, 0, whole.length));
         assertEquals(-1, RamblerOggAudio.headerEnd(first));
     }
+
+    private static byte[] packet(int... bytes) {
+        byte[] result = new byte[bytes.length];
+        for (int i = 0; i < bytes.length; i++) {
+            result[i] = (byte) bytes[i];
+        }
+        return result;
+    }
+
+    @Test
+    public void readsWhetherAnyoneSpokeInAPacket() {
+        int wide20 = 9 << 3;
+        int wide60 = 11 << 3;
+        byte[][] silent = {
+                packet(wide20),
+                packet(wide20, 0x3F, 1),
+                packet(wide20 | 4, 0x0F, 1),
+                packet(wide60, 0x0F, 1),
+                packet(13 << 3, 0x3F, 1),
+                packet(20 << 3, 0xFF),
+                packet(wide20 | 1, 0x3F, 1, 0x3F, 1),
+                packet(wide20 | 2, 2, 0x3F, 1, 0x3F, 1, 1),
+                packet(wide20 | 3, 2, 0x3F, 1, 0x3F, 1),
+                packet(wide20 | 3, 0x80 | 0x40 | 2, 1, 3, 0x3F, 1, 1, 0x3F, 1, 0)};
+        byte[][] notSilent = {
+                packet(),
+                packet(wide20, 0x80, 1),
+                packet(wide20, 0x40, 1),
+                packet(wide20 | 4, 0x20, 1),
+                packet(wide60, 0x20, 1),
+                packet(20 << 3, 0, 0),
+                packet(wide20 | 1, 0x3F, 1, 0x80, 1),
+                packet(wide20 | 1, 0x3F, 1, 1),
+                packet(wide20 | 2, 9, 0x3F, 1),
+                packet(wide20 | 2, 2, 0x3F, 1, 0x80, 1),
+                packet(wide20 | 3),
+                packet(wide20 | 3, 0),
+                packet(wide20 | 3, 0x40 | 1, 9, 0x3F),
+                packet(wide20 | 3, 2, 0x3F, 1, 0x80, 1)};
+        for (int i = 0; i < silent.length; i++) {
+            assertTrue("silent " + i, RamblerOpusPacket.hasNoSpeech(silent[i]));
+        }
+        for (int i = 0; i < notSilent.length; i++) {
+            assertFalse("not silent " + i, RamblerOpusPacket.hasNoSpeech(notSilent[i]));
+        }
+        for (int seed = 0; seed < 5_000; seed++) {
+            Random random = new Random(seed);
+            byte[] damaged = new byte[random.nextInt(12)];
+            random.nextBytes(damaged);
+            RamblerOpusPacket.hasNoSpeech(damaged);
+        }
+    }
+
+    @Test
+    public void onlyACompleteRecordingWithoutSpeechIsSilent() {
+        byte[] quiet = OggSamples.join(
+                OggSamples.headers(), OggSamples.silence(48_000), OggSamples.silence(96_000));
+        assertTrue(RamblerOggAudio.hasNoSpeech(quiet));
+        assertFalse("no sound at all", RamblerOggAudio.hasNoSpeech(OggSamples.headers()));
+        assertFalse(RamblerOggAudio.hasNoSpeech(new byte[0]));
+        assertFalse("cut off",
+                RamblerOggAudio.hasNoSpeech(Arrays.copyOf(quiet, quiet.length - 1)));
+        assertFalse("one word at the end", RamblerOggAudio.hasNoSpeech(OggSamples.join(
+                quiet, OggSamples.page(96_960, packet(9 << 3, 0x80, 1)))));
+    }
 }

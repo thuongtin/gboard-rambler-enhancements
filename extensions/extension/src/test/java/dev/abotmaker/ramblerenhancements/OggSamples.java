@@ -44,6 +44,20 @@ final class OggSamples {
         return page(granule, body);
     }
 
+    /** One second in which Opus found no speech: 20 ms packets whose speech bit is off. */
+    static byte[] silence(long granule) {
+        byte[] body = new byte[50 * 3];
+        byte[] header = new byte[27 + 50];
+        System.arraycopy(page(granule, new byte[0]), 0, header, 0, 26);
+        header[26] = 50;
+        for (int i = 0; i < 50; i++) {
+            header[27 + i] = 3;
+            body[3 * i] = 9 << 3;
+            body[3 * i + 1] = 0x2A;
+        }
+        return join(header, body);
+    }
+
     static byte[] varint(long value) {
         ByteArrayOutputStream out = new ByteArrayOutputStream();
         while ((value & ~0x7FL) != 0) {

@@ -324,6 +324,40 @@ final class RamblerOggAudio {
         return Math.max(0, last - before) * 1000 / OPUS_RATE;
     }
 
+    /**
+     * True only when Opus marked every packet of a complete recording as having no speech. False
+     * whenever that can't be read.
+     */
+    static boolean hasNoSpeech(byte[] audio) {
+        int at = headerEnd(audio);
+        if (at < 0 || wholePagesEnd(audio) != audio.length) {
+            return false;
+        }
+        ByteArrayOutputStream packet = new ByteArrayOutputStream();
+        boolean open = false;
+        int packets = 0;
+        while (at < audio.length) {
+            int segments = audio[at + 26] & 0xFF;
+            int from = at + PAGE_HEADER + segments;
+            for (int i = 0; i < segments; i++) {
+                int length = audio[at + PAGE_HEADER + i] & 0xFF;
+                packet.write(audio, from, length);
+                from += length;
+                // A packet goes on until a segment that isn't full, even on the next page.
+                open = length == 255;
+                if (!open) {
+                    if (!RamblerOpusPacket.hasNoSpeech(packet.toByteArray())) {
+                        return false;
+                    }
+                    packet.reset();
+                    packets++;
+                }
+            }
+            at = from;
+        }
+        return packets > 0 && !open;
+    }
+
     /** The pages between two page starts as a recording of their own. */
     static byte[] excerpt(byte[] audio, int headerEnd, int from, int to) {
         int start = Math.max(headerEnd, from);

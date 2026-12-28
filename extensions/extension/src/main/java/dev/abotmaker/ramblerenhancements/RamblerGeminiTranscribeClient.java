@@ -31,6 +31,7 @@ final class RamblerGeminiTranscribeClient {
 
     private static final int CONNECT_TIMEOUT_MS = 8_000;
     private static final int TEST_TIMEOUT_MS = 15_000;
+    private static final String REFUSED = "Refused";
     private static final int MAX_RESPONSE_BYTES = 2 * 1024 * 1024;
 
     interface Transport {
@@ -124,7 +125,8 @@ final class RamblerGeminiTranscribeClient {
             }
             String text = wantsText ? parseTranscript(response.body) : "";
             return wantsText && text.isEmpty()
-                    ? CallResult.fail("Empty response", response.statusCode, elapsed)
+                    ? CallResult.fail(wasStopped(response.body) ? REFUSED : "Empty response",
+                            response.statusCode, elapsed)
                     : CallResult.ok(text, response.statusCode, elapsed);
         } catch (Throwable err) {
             // The class name comes first: RamblerByokError tells offline from slow by it.
@@ -174,6 +176,24 @@ final class RamblerGeminiTranscribeClient {
                                 new JSONObject().put("inlineData", audio)))))
                 .put("generationConfig", new JSONObject().put("audioTranscriptionConfig", options))
                 .toString();
+    }
+
+    /** True when Gemini answered but would not write the recording down. */
+    static boolean isRefusal(CallResult result) {
+        return !result.success && REFUSED.equals(result.errorSummary);
+    }
+
+    /** True when a response was blocked or ended for another reason than being complete. */
+    private static boolean wasStopped(String body) throws JSONException {
+        JSONObject response = new JSONObject(body);
+        JSONObject feedback = response.optJSONObject("promptFeedback");
+        if (feedback != null && !feedback.optString("blockReason", "").isEmpty()) {
+            return true;
+        }
+        JSONArray candidates = response.optJSONArray("candidates");
+        JSONObject first = candidates == null ? null : candidates.optJSONObject(0);
+        String reason = first == null ? "" : first.optString("finishReason", "");
+        return !reason.isEmpty() && !"STOP".equals(reason);
     }
 
     /** The words in a response. Empty when Gemini heard none or refused. */

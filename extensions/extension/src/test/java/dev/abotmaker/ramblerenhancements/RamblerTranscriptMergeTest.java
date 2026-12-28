@@ -130,15 +130,19 @@ public class RamblerTranscriptMergeTest {
     }
 
     @Test
-    public void unknownFieldNeedsTheSameSpeech() {
-        assertEquals("see you at the harbour",
-                merge("see you at the harbor", "see you at the harbour", Field.UNKNOWN));
-        assertNull(merge("Best regards, Sam", "sign it with my name", Field.UNKNOWN));
+    public void anUnknownFieldKeepsRamblersResult() {
+        String heard = "We should meet at the harbor tomorrow morning.";
+        String words = "We should meet at the harbour tomorrow morning.";
+        assertNull(merge("Existing note. " + heard, words, Field.UNKNOWN));
+        assertNull("nothing tells that the field was empty", merge(heard, words, Field.UNKNOWN));
         assertNull(merge("Whatever was there", "", Field.UNKNOWN));
+        assertEquals("only new words", words,
+                RamblerTranscriptMerge.replaceWords(heard, words, true, Field.UNKNOWN));
     }
 
     @Test
     public void comparesScriptsWithoutSpacesByCharacter() {
-        assertEquals("我們明天見面吧", merge("我们明天見面", "我們明天見面吧", Field.UNKNOWN));
+        assertEquals("我們明天見面吧", merge(
+                "我们明天見面", "我們明天見面吧", Field.of("", "", "晚安")));
     }
 }

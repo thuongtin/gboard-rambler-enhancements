@@ -129,7 +129,7 @@ If Rambler suddenly feels much slower than stock GboardWu or sticks to English w
 Open **Dictating -> Gemini transcript**. The first line under **Gemini** says what happened to your last dictation.
 - **Key or model problem:** tap **Test the connection**. It checks both without sending any sound.
 - **Gemini took too long:** choose a longer wait under **Longest wait**.
-- **Rambler changed existing text:** then its result is kept on purpose. To use Gemini for everything you say, turn on **Add new words only, never rewrite**.
+- **Rambler's result was kept:** it changed existing text, or the app doesn't show Rambler what is already in the field. To use Gemini for everything you say, turn on **Add new words only, never rewrite**.
 - It is never used in password and private fields. If you pause and continue in one, Google writes the whole dictation.
 
 ### Gemini transcript writes the wrong language or misspells a name

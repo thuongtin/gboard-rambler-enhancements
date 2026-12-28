@@ -49,6 +49,7 @@ public class RamblerGeminiTranscriptTest {
     private final Overlay overlay = new Overlay();
     private boolean productivity;
     private boolean livePreview;
+    private boolean cursorEditing;
     private Context context;
     private EditorInfo editor;
     private Mic mic;
@@ -174,6 +175,7 @@ public class RamblerGeminiTranscriptTest {
     public void setUp() {
         productivity = RamblerDynamicConfig.FEATURE_PRODUCTIVITY_TOOLS;
         livePreview = RamblerDynamicConfig.FEATURE_LIVE_PREVIEW;
+        cursorEditing = RamblerDynamicConfig.FEATURE_CURSOR_EDITING;
         RamblerDynamicConfig.FEATURE_PRODUCTIVITY_TOOLS = true;
         RamblerDynamicConfig.FEATURE_LIVE_PREVIEW = true;
         context = RuntimeEnvironment.getApplication();
@@ -201,6 +203,7 @@ public class RamblerGeminiTranscriptTest {
     public void tearDown() {
         RamblerDynamicConfig.FEATURE_PRODUCTIVITY_TOOLS = productivity;
         RamblerDynamicConfig.FEATURE_LIVE_PREVIEW = livePreview;
+        RamblerDynamicConfig.FEATURE_CURSOR_EDITING = cursorEditing;
         RamblerGeminiTranscript.resetForTesting(null);
         RamblerGeminiTranscribeClient.setTransportForTesting(null);
         RamblerPauseResumeRuntime.resetForTesting();
@@ -362,6 +365,21 @@ public class RamblerGeminiTranscriptTest {
         geminiAnswers();
         assertEquals("Dear Sam, meet at the harbor.", keyboard.inserted);
         assertEquals("SERVER", RamblerGeminiTranscriptSettings.readOutcomeCode(context));
+    }
+
+    @Test
+    public void anUnreadableFieldKeepsItsTextUnlessOnlyNewWordsAreAdded() {
+        pcn.unreadable = true;
+        answer(200, transcript("We should meet at the harbour tomorrow morning."));
+        assertStaysAsRamblerMadeIt(
+                "Existing note. We should meet at the harbor tomorrow morning.");
+
+        RamblerDynamicConfig.FEATURE_CURSOR_EDITING = true;
+        RamblerFlagRuntime.setAppendOnlyOverrideForTesting(true);
+        dictate();
+        googleHeard("We should meet at the harbor tomorrow morning.");
+        geminiAnswers();
+        assertEquals("We should meet at the harbour tomorrow morning.", keyboard.inserted);
     }
 
     @Test
@@ -539,10 +557,14 @@ public class RamblerGeminiTranscriptTest {
     }
 
     private void resumeAndTalk(int seed) {
+        resumeWith(OggSamples.sound(new Random(seed), 48_000));
+    }
+
+    private void resumeWith(byte[] sound) {
         assertTrue(RamblerPauseResumeRuntime.prepareResumeForExternalTrigger());
         startTalking();
         RamblerPauseResumeRuntime.onListeningStarted();
-        say(OggSamples.sound(new Random(seed), 48_000));
+        say(sound);
         RamblerLivePreviewRuntime.onS3AudioStreamEnd(mic);
         geminiAnswers();
     }
@@ -602,6 +624,91 @@ public class RamblerGeminiTranscriptTest {
         assertEquals(2, sent.size());
         assertFalse(googleHeard("at the harbor."));
         assertEquals("Meet Nguyen at the harbour.", keyboard.inserted);
+    }
+
+    private static final String[] NO_WORDS = {
+            "{\"promptFeedback\":{\"blockReason\":\"SAFETY\"}}",
+            "{\"candidates\":[{\"finishReason\":\"PROHIBITED_CONTENT\"}]}",
+            "{\"candidates\":[{\"finishReason\":\"STOP\"}]}",
+            "{\"candidates\":[]}"};
+
+    @Test
+    public void aPartGeminiDidNotWriteDownIsNotLeftOut() {
+        for (boolean fallback : new boolean[] {true, false}) {
+            RamblerGeminiTranscriptSettings.writeFallback(context, fallback);
+            for (int i = 0; i < NO_WORDS.length; i++) {
+                for (boolean first : new boolean[] {true, false}) {
+                    answer(200, first ? NO_WORDS[i] : transcript("Meet Nguyen"));
+                    talkAndPause("Meet when", 1);
+                    answer(200, first ? transcript("at the harbour.") : NO_WORDS[i]);
+                    resumeAndTalk(2);
+                    assertFalse(googleHeard("at the harbor."));
+                    String name = "answer " + i + " first " + first + " fallback " + fallback;
+                    assertEquals(name, fallback ? "Meet when at the harbor." : "",
+                            keyboard.inserted);
+                    assertEquals(name, i < 2 ? "REFUSED" : "EMPTY",
+                            RamblerGeminiTranscriptSettings.readOutcomeCode(context));
+                    RamblerPauseResumeRuntime.resetForTesting();
+                }
+            }
+        }
+    }
+
+    @Test
+    public void aSilentPartIsLeftOut() {
+        for (boolean fallback : new boolean[] {true, false}) {
+            RamblerGeminiTranscriptSettings.writeFallback(context, fallback);
+            answer(200, transcript("Meet Nguyen."));
+            talkAndPause("Meet when.", 1);
+            answer(200, "{\"candidates\":[{\"finishReason\":\"STOP\"}]}");
+            resumeWith(OggSamples.silence(48_000));
+            assertFalse(googleHeard(" "));
+            assertEquals("Meet Nguyen.", keyboard.inserted);
+            RamblerPauseResumeRuntime.resetForTesting();
+        }
+    }
+
+    @Test
+    public void aRefusalIsNeverTakenForSilence() {
+        answer(200, transcript("Meet Nguyen"));
+        talkAndPause("Meet when", 1);
+        answer(200, NO_WORDS[0]);
+        resumeWith(OggSamples.silence(48_000));
+        assertFalse(googleHeard("at the harbor."));
+        assertEquals("Meet when at the harbor.", keyboard.inserted);
+    }
+
+    @Test
+    public void partsAreJoinedTheWayPausedDictationsAre() {
+        String[][] cases = {
+                {"I wanted to ask you about.", "The meeting tomorrow.",
+                        "I wanted to ask you about the meeting tomorrow."},
+                {"First sentence.", "Second sentence.", "First sentence. Second sentence."},
+                {"I think that.", "I'm ready.", "I think that I'm ready."},
+                {"Please check the.", "API response.", "Please check the API response."},
+                {"Wait...", "Done.", "Wait... Done."},
+                {"Meet Dr.", "Smith.", "Meet Dr. Smith."}};
+        for (String[] parts : cases) {
+            answer(200, transcript(parts[0]));
+            talkAndPause("First birds", 1);
+            answer(200, transcript(parts[1]));
+            resumeAndTalk(2);
+            assertFalse(googleHeard("second birds"));
+            assertEquals(parts[2], keyboard.inserted);
+            RamblerPauseResumeRuntime.resetForTesting();
+        }
+    }
+
+    @Test
+    public void joinedPartsKeepTheTextAroundThem() {
+        answer(200, transcript("I wanted to ask you about."));
+        talkAndPause("Dear Sam, I wanted to ask you about.", 1);
+        answer(200, transcript("The meeting tomorrow."));
+        pcn.before = "Dear Sam, ";
+        resumeAndTalk(2);
+        assertFalse(googleHeard("Dear Sam, The meeting tomorrow."));
+        assertEquals("Dear Sam, I wanted to ask you about the meeting tomorrow.",
+                keyboard.inserted);
     }
 
     @Test

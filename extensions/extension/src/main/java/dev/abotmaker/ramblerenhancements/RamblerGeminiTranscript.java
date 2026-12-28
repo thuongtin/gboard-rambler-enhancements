@@ -35,12 +35,13 @@ final class RamblerGeminiTranscript {
 
     /** Why Gemini's words were not used. */
     enum Problem {
-        NO_KEY, NO_AUDIO, LATE, NOT_DICTATION,
+        NO_KEY, NO_AUDIO, LATE, NOT_DICTATION, REFUSED,
         // The rest have the names of RamblerByokError.Kind.
         OFFLINE, TIMEOUT, BAD_KEY, RATE_LIMIT, BAD_MODEL, TOO_LONG, SERVER, EMPTY, OTHER;
 
         static Problem of(CallResult result) {
-            return valueOf(RamblerByokError.classify(result).name());
+            return RamblerGeminiTranscribeClient.isRefusal(result)
+                    ? REFUSED : valueOf(RamblerByokError.classify(result).name());
         }
 
         String describe(Context context) {
@@ -54,6 +55,8 @@ final class RamblerGeminiTranscript {
                     return RamblerText.get(context, R.string.rambler_gt_err_late);
                 case NOT_DICTATION:
                     return RamblerText.get(context, R.string.rambler_gt_err_not_dictation);
+                case REFUSED:
+                    return RamblerText.get(context, R.string.rambler_gt_err_refused);
                 case OFFLINE:
                     return RamblerText.format(context, R.string.rambler_err_offline, service);
                 case TIMEOUT:
@@ -85,6 +88,8 @@ final class RamblerGeminiTranscript {
         JobState state = JobState.RECORDING;
         String text = "";
         Problem problem;
+        /** Gemini wrote nothing, and the recording itself shows that nobody spoke. */
+        boolean silent;
 
         boolean previewOn;
         boolean previewBusy;
@@ -377,11 +382,13 @@ final class RamblerGeminiTranscript {
             RamblerLog.w(TAG, "Transcription failed: " + err.getClass().getSimpleName());
             problem = Problem.OTHER;
         }
+        boolean silent = problem == Problem.EMPTY && RamblerOggAudio.hasNoSpeech(audio);
         boolean finished;
         synchronized (LOCK) {
             if (job.state != JobState.SENDING) {
                 return;
             }
+            job.silent = silent;
             if (problem == null) {
                 job.state = JobState.DONE;
                 job.text = result.text;
@@ -539,7 +546,7 @@ final class RamblerGeminiTranscript {
     static Outcome applyFinal(Context context, Object pcn, EditorInfo editor, String raw) {
         Outcome unchanged = new Outcome(raw, false);
         Session session;
-        StringBuilder words = new StringBuilder();
+        List<String> parts = new ArrayList<>();
         Problem problem = null;
         synchronized (LOCK) {
             session = current;
@@ -549,12 +556,12 @@ final class RamblerGeminiTranscript {
             current = null;
             for (Job job : session.jobs) {
                 if (job.state == JobState.DONE) {
-                    words.append(words.length() == 0 ? "" : " ").append(job.text);
+                    parts.add(job.text);
                 }
             }
             for (Job job : session.jobs) {
-                boolean silentPart = job.problem == Problem.EMPTY && words.length() > 0;
-                if (job.state != JobState.DONE && !silentPart && problem == null) {
+                boolean leaveOut = job.silent && !parts.isEmpty();
+                if (job.state != JobState.DONE && !leaveOut && problem == null) {
                     problem = job.state == JobState.FAILED ? job.problem : Problem.LATE;
                 }
             }
@@ -568,7 +575,7 @@ final class RamblerGeminiTranscript {
                 : readField(pcn);
         if (problem == null) {
             String merged = RamblerTranscriptMerge.replaceWords(
-                    raw, words.toString(), appendOnly, field);
+                    raw, RamblerPauseResumeRuntime.joinSegments(parts, null), appendOnly, field);
             if (merged == null) {
                 RamblerGeminiTranscriptSettings.writeProblem(context, Problem.NOT_DICTATION);
                 return unchanged;
@@ -601,14 +608,11 @@ final class RamblerGeminiTranscript {
     private static RamblerTranscriptMerge.Field readField(Object pcn) {
         RamblerLearnedFixesTracker.SurroundingText around =
                 RamblerLearnedFixesTracker.readAround(pcn, FIELD_REACH);
-        String selected = RamblerSelectionReader.read(pcn, around);
         if (around == null || around.before == null || around.after == null) {
-            return selected == null || selected.isEmpty()
-                    ? RamblerTranscriptMerge.Field.UNKNOWN
-                    // The text around the selection is unknown, so it could be lost.
-                    : RamblerTranscriptMerge.Field.of("", "", (String) null);
+            return RamblerTranscriptMerge.Field.UNKNOWN;
         }
-        return RamblerTranscriptMerge.Field.of(around.before, around.after, selected);
+        return RamblerTranscriptMerge.Field.of(
+                around.before, around.after, RamblerSelectionReader.read(pcn, around));
     }
 
     private static void saveToHistory(Context context, EditorInfo editor, String text) {

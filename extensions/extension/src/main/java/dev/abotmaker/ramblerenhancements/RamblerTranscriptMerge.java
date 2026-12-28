@@ -70,25 +70,23 @@ final class RamblerTranscriptMerge {
         if (appendOnly || field.isEmpty()) {
             return aroundWords(raw, words);
         }
-        if (field.selected == null) {
-            // It could be an answer to a request about the selected text.
+        if (!field.known || field.selected == null) {
+            // It could have text that was there before, or be an answer to a request about it.
             return null;
         }
-        if (field.known) {
-            boolean keepsBefore = raw.startsWith(field.before);
-            int from = keepsBefore ? field.before.length() : 0;
-            boolean keepsAfter = raw.length() - from >= field.after.length()
-                    && raw.endsWith(field.after);
-            if (keepsBefore && keepsAfter) {
-                int to = raw.length() - field.after.length();
-                String middle = replaceBetween(raw.substring(from, to), words, field);
-                return middle == null ? null
-                        : raw.substring(0, from) + middle + raw.substring(to);
-            }
-            if (!(field.before + field.after).trim().isEmpty()) {
-                // Some of the user's text is in there too, and it isn't clear which part.
-                return null;
-            }
+        boolean keepsBefore = raw.startsWith(field.before);
+        int from = keepsBefore ? field.before.length() : 0;
+        boolean keepsAfter = raw.length() - from >= field.after.length()
+                && raw.endsWith(field.after);
+        if (keepsBefore && keepsAfter) {
+            int to = raw.length() - field.after.length();
+            String middle = replaceBetween(raw.substring(from, to), words, field);
+            return middle == null ? null
+                    : raw.substring(0, from) + middle + raw.substring(to);
+        }
+        if (!(field.before + field.after).trim().isEmpty()) {
+            // Some of the user's text is in there too, and it isn't clear which part.
+            return null;
         }
         return !words.isEmpty() && sameSpeech(raw, words, SAME_SPEECH)
                 && !keepsOldText(raw, field.selected) ? aroundWords(raw, words) : null;
