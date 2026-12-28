@@ -132,6 +132,12 @@ Open **Dictating -> Gemini transcript**. The first line under **Gemini** says wh
 - **Rambler changed existing text:** then its result is kept on purpose. To use Gemini for everything you say, turn on **Add new words only, never rewrite**.
 - It is never used in password and private fields.
 
+### Gemini transcript writes the wrong language or misspells a name
+Both are fixed under **Dictating -> Gemini transcript -> Language and words**.
+- **Wrong language:** choose yours under **Default language**.
+- **Wrong spelling:** add the name under **Gemini vocabulary**. If it still comes out wrong, put what you got into **Sounds like**.
+- Your term is only used for whole words. If you pause in the middle of a name, it isn't corrected.
+
 ### Hindi / Indic dictation comes out in Hinglish (Latin letters) instead of Devanagari
 Stock Rambler often romanizes Indic speech when your active keyboard layout uses Latin letters.
 - For automatic native-script conversion after dictation, set up an **AI service**, then open **AI -> Translate & AI actions** and turn on **Translate what I say** or add a **custom prompt** such as `Convert this to natural Hindi in Devanagari script`.

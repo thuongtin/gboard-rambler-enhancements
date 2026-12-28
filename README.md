@@ -122,6 +122,9 @@ Turn it on under **Rambler Enhancements → Dictating → Gemini transcript**. Y
 - **If Gemini doesn't answer:** Google's words are used after the longest wait you chose (3, 6 or 12 seconds). You can also choose to insert nothing.
 - **Changing text by voice:** when you ask Rambler to change text that is already there, its result stays as it is.
 - **Live preview:** new words appear every few seconds, slower than with Google, and it sends more requests to Gemini.
+- **Default language:** Gemini detects the language on its own. If it often guesses wrong, choose your language, or follow the keyboard's.
+- **Gemini vocabulary:** add up to 1,000 names and terms. A term can also have up to 16 **Sounds like** spellings, for example "or car" for **Orca**. When Gemini writes one of them, Rambler puts your term there instead.
+- **Vocabulary as a `.txt` file:** one term per line, with its spellings after a colon: `Orca: or car, orka`. A file doesn't keep which terms are switched off. A backup does.
 
 ## Do I need an AI key?
 
@@ -131,7 +134,7 @@ Turn it on under **Rambler Enhancements → Dictating → Gemini transcript**. Y
 | Translation, Quick actions, custom prompts | **Yes** | The AI service you pick |
 | Gemini transcript | **Yes**, from Gemini | Google and Gemini |
 
-- **What goes where:** your voice always goes to Google. If you add an AI service, the text you translate or edit with it goes to that service. With **Gemini transcript** on, your recording and your voice dictionary words also go to Gemini.
+- **What goes where:** your voice always goes to Google. If you add an AI service, the text you translate or edit with it goes to that service. With **Gemini transcript** on, your recording, your voice dictionary words and your Gemini vocabulary also go to Gemini.
 - **Free keys** from **Groq**, **Gemini** and **OpenRouter** work. So do **OpenAI** and your own server, such as Ollama. The app links you to the page where you get a key.
 - **Your key** is stored encrypted on your phone and is never part of a backup.
 

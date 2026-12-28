@@ -5,7 +5,6 @@ import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
 import android.view.inputmethod.EditorInfo;
-import android.view.inputmethod.InputConnection;
 
 import dev.abotmaker.ramblerenhancements.RamblerWritingToolsByokClient.CallResult;
 
@@ -115,12 +114,16 @@ final class RamblerGeminiTranscript {
         /** The wait is over: Google's result goes on, with or without Gemini's words. */
         boolean settled;
         private List<String> keys;
+        final List<String> languageCodes;
         private List<String> vocabulary;
+        private RamblerSoundsLike corrections = RamblerSoundsLike.NONE;
 
         Session(Context context, boolean forDictation) {
             this.context = context;
             this.forDictation = forDictation;
             this.model = RamblerGeminiTranscriptSettings.readModel(context);
+            this.languageCodes = RamblerGeminiLanguages.forRequest(
+                    context, RamblerGeminiTranscriptSettings.readLanguage(context));
         }
 
         /** Slow, because it decrypts the keys. Only for worker threads. */
@@ -136,9 +139,29 @@ final class RamblerGeminiTranscript {
                 List<String> words = RamblerEnhancementsSettings.readUseDictionaryWords(context)
                         ? RamblerMuseStatsBridge.readWords(context)
                         : null;
-                vocabulary = words == null ? Collections.<String>emptyList() : words;
+                if (words == null) {
+                    words = Collections.emptyList();
+                }
+                List<RamblerGeminiVocabulary.Term> terms =
+                        RamblerGeminiVocabulary.enabled(RamblerGeminiVocabulary.read(context));
+                corrections = new RamblerSoundsLike(terms, words);
+                vocabulary = RamblerGeminiVocabulary.forRequest(terms, words);
             }
             return vocabulary;
+        }
+
+        /** Asks Gemini and puts the user's terms where it wrote one of their other spellings. */
+        CallResult transcribe(List<String> keys, byte[] audio) {
+            CallResult result = RamblerGeminiTranscribeClient.transcribe(
+                    keys, model, audio, vocabulary(), languageCodes);
+            if (!result.success) {
+                return result;
+            }
+            RamblerSoundsLike fixes;
+            synchronized (this) {
+                fixes = corrections;
+            }
+            return CallResult.ok(fixes.apply(result.text), result.httpCode, result.elapsedMs);
         }
 
         boolean has(JobState state) {
@@ -338,8 +361,7 @@ final class RamblerGeminiTranscript {
             if (keys.isEmpty()) {
                 problem = Problem.NO_KEY;
             } else {
-                result = RamblerGeminiTranscribeClient.transcribe(
-                        keys, session.model, audio, session.vocabulary());
+                result = session.transcribe(keys, audio);
                 problem = result.success ? null : Problem.of(result);
             }
         } catch (Throwable err) {
@@ -570,15 +592,13 @@ final class RamblerGeminiTranscript {
     private static RamblerTranscriptMerge.Field readField(Object pcn) {
         RamblerLearnedFixesTracker.SurroundingText around =
                 RamblerLearnedFixesTracker.readAround(pcn, FIELD_REACH);
+        String selected = RamblerSelectionReader.read(pcn, around);
         if (around == null || around.before == null || around.after == null) {
-            return RamblerTranscriptMerge.Field.UNKNOWN;
+            return selected == null || selected.isEmpty()
+                    ? RamblerTranscriptMerge.Field.UNKNOWN
+                    : RamblerTranscriptMerge.Field.of("", "", selected);
         }
-        boolean hasSelection = false;
-        if (pcn instanceof InputConnection) {
-            CharSequence selected = ((InputConnection) pcn).getSelectedText(0);
-            hasSelection = selected != null && selected.length() > 0;
-        }
-        return RamblerTranscriptMerge.Field.of(around.before, around.after, hasSelection);
+        return RamblerTranscriptMerge.Field.of(around.before, around.after, selected);
     }
 
     private static void saveToHistory(Context context, EditorInfo editor, String text) {
@@ -673,8 +693,7 @@ final class RamblerGeminiTranscript {
             try {
                 List<String> keys = job.session.keys();
                 if (!keys.isEmpty()) {
-                    result = RamblerGeminiTranscribeClient.transcribe(
-                            keys, job.session.model, excerpt, job.session.vocabulary());
+                    result = job.session.transcribe(keys, excerpt);
                 }
             } catch (Throwable err) {
                 RamblerLog.w(TAG, "Preview failed: " + err.getClass().getSimpleName());

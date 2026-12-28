@@ -59,7 +59,9 @@ public class RamblerGeminiTranscriptTest {
     public static final class Field {
         private final EditorInfo info;
         String before = "";
+        String selected = "";
         boolean unreadable;
+        boolean hidesSelection;
 
         Field(EditorInfo info) {
             this.info = info;
@@ -73,19 +75,42 @@ public class RamblerGeminiTranscriptTest {
             if (unreadable) {
                 return null;
             }
-            return new Around(this.before);
+            return hidesSelection
+                    ? new Sides(this.before)
+                    : new Around(this.before + selected, this.before.length());
         }
     }
 
-    public static final class Around {
-        private final String before;
+    /** Keeps the whole text, with the cursor or selection reaching to its end. */
 
-        Around(String before) {
-            this.before = before;
+    public static final class Around {
+        private final CharSequence text;
+        private final int start;
+
+        Around(String text, int start) {
+            this.text = text;
+            this.start = start;
         }
 
         public CharSequence o() {
-            return before;
+            return text.subSequence(0, start);
+        }
+
+        public CharSequence n() {
+            return text.subSequence(text.length(), text.length());
+        }
+    }
+
+    /** Tells what is around the cursor, but not whether anything is selected. */
+    public static final class Sides {
+        private final char[] before;
+
+        Sides(String before) {
+            this.before = before.toCharArray();
+        }
+
+        public CharSequence o() {
+            return new String(before);
         }
 
         public CharSequence n() {
@@ -262,6 +287,25 @@ public class RamblerGeminiTranscriptTest {
     }
 
     @Test
+    public void theVocabularyAndLanguageGoAlongAndMisheardTermsAreCorrected() throws Exception {
+        RamblerGeminiVocabulary.write(context, Arrays.asList(
+                new RamblerGeminiVocabulary.Term(
+                        "Orca", Collections.singletonList("or car"), true),
+                new RamblerGeminiVocabulary.Term(
+                        "Unused", Collections.singletonList("harbour"), false)));
+        RamblerGeminiTranscriptSettings.writeLanguage(context, "vi-VN");
+        answer(200, transcript("Meet or car at the harbour."));
+        dictate();
+        googleHeard("Meet when at the harbor.");
+        geminiAnswers();
+        assertEquals("Meet Orca at the harbour.", keyboard.inserted);
+        JSONObject options = new JSONObject(sent.get(0).split(" ", 2)[1])
+                .getJSONObject("generationConfig").getJSONObject("audioTranscriptionConfig");
+        assertEquals("[\"Orca\"]", options.getJSONArray("customVocabulary").toString());
+        assertEquals("[\"vi-VN\"]", options.getJSONArray("languageCodes").toString());
+    }
+
+    @Test
     public void nothingIsHeldWhenGeminiWasFaster() {
         dictate();
         geminiAnswers();
@@ -346,6 +390,44 @@ public class RamblerGeminiTranscriptTest {
         geminiAnswers();
         assertEquals("Dear Sam, see you on Tuesday", keyboard.inserted);
         assertEquals("NOT_DICTATION", RamblerGeminiTranscriptSettings.readOutcomeCode(context));
+    }
+
+    private void assertStaysAsRamblerMadeIt(String result) {
+        dictate();
+        googleHeard(result);
+        geminiAnswers();
+        assertEquals(result, keyboard.inserted);
+        assertEquals("NOT_DICTATION", RamblerGeminiTranscriptSettings.readOutcomeCode(context));
+    }
+
+    @Test
+    public void aCommandForAllSelectedTextIsNotInserted() {
+        pcn.selected = "Dear Sir or Madam, I would like to enquire about my order.";
+        answer(200, transcript("Make it more casual"));
+        assertStaysAsRamblerMadeIt("Hey, just checking on my order!");
+    }
+
+    @Test
+    public void aCommandThatRepeatsTheSelectedTextIsNotInserted() {
+        pcn.selected = "See you on Tuesday at the office";
+        answer(200, transcript("Make it see you on Tuesday at the office at nine"));
+        assertStaysAsRamblerMadeIt("See you on Tuesday at the office at nine");
+    }
+
+    @Test
+    public void anUnknownSelectionIsNotTakenForAnEmptyField() {
+        pcn.hidesSelection = true;
+        answer(200, transcript("Make it more casual"));
+        assertStaysAsRamblerMadeIt("Hey, just checking on my order!");
+    }
+
+    @Test
+    public void newWordsOverASelectionAreGeminis() {
+        pcn.selected = "Lorem ipsum";
+        dictate();
+        googleHeard("Meet when at the harbor.");
+        geminiAnswers();
+        assertEquals("Meet Nguyen at the harbour.", keyboard.inserted);
     }
 
     @Test
@@ -578,6 +660,7 @@ public class RamblerGeminiTranscriptTest {
         RamblerGeminiTranscriptSettings.writeFallback(context, false);
         RamblerGeminiTranscriptSettings.writeWaitSeconds(context, 12);
         RamblerGeminiTranscriptSettings.writeModel(context, "other-1");
+        RamblerGeminiTranscriptSettings.writeLanguage(context, "vi-VN");
         String backup = RamblerBackupManager.exportJson(context);
         assertFalse(backup.contains(KEY));
 
@@ -587,6 +670,7 @@ public class RamblerGeminiTranscriptTest {
         assertTrue(RamblerGeminiTranscriptSettings.readFallback(context));
         assertEquals(6, RamblerGeminiTranscriptSettings.readWaitSeconds(context));
         assertEquals("gemini-transcribe-1", RamblerGeminiTranscriptSettings.readModel(context));
+        assertEquals("auto", RamblerGeminiTranscriptSettings.readLanguage(context));
         assertEquals("the key stays", Collections.singletonList(KEY),
                 RamblerGeminiTranscribeClient.readKeys(context));
 
@@ -596,6 +680,7 @@ public class RamblerGeminiTranscriptTest {
         assertFalse(RamblerGeminiTranscriptSettings.readFallback(context));
         assertEquals(12, RamblerGeminiTranscriptSettings.readWaitSeconds(context));
         assertEquals("other-1", RamblerGeminiTranscriptSettings.readModel(context));
+        assertEquals("vi-VN", RamblerGeminiTranscriptSettings.readLanguage(context));
     }
 
     @Test

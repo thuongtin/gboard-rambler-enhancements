@@ -89,6 +89,8 @@ final class RamblerDebugReport {
         flag(out, "gemini transcript fallback", () -> RamblerGeminiTranscriptSettings.readFallback(c));
         line(out, "gemini transcript wait seconds", () -> RamblerGeminiTranscriptSettings.readWaitSeconds(c));
         line(out, "gemini transcript model", () -> RamblerGeminiTranscriptSettings.readModel(c));
+        line(out, "gemini transcript language", () -> RamblerGeminiTranscriptSettings.readLanguage(c));
+        line(out, "gemini vocabulary terms", () -> RamblerGeminiVocabulary.read(c).size());
         line(out, "gemini transcript last outcome", () -> RamblerGeminiTranscriptSettings.readOutcomeCode(c));
         flag(out, "app context", () -> RamblerEnhancementsSettings.readAppContextEnabled(c));
         flag(out, "auto retry", () -> RamblerEnhancementsSettings.readAutoParallelRetryEnabled(c));

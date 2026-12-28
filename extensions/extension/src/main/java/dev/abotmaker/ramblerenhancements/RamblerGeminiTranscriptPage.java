@@ -18,6 +18,8 @@ final class RamblerGeminiTranscriptPage {
     static final String KEY_WAIT = "gemini_transcript_wait";
     static final String KEY_STATUS = "gemini_transcript_status";
     static final String KEY_MODEL = "gemini_transcript_model";
+    static final String KEY_LANGUAGE = "gemini_transcript_language";
+    static final String KEY_VOCABULARY = "gemini_transcript_vocabulary";
     static final String KEY_TEST = "gemini_transcript_test";
 
     private final RamblerEnhancementsActivity activity;
@@ -62,6 +64,19 @@ final class RamblerGeminiTranscriptPage {
                     activity.refreshUiPreservingScroll();
                 });
         activity.addGroupToParent(page, use);
+
+        activity.addSectionHeader(page, text(R.string.rambler_gt_sec_words));
+        LinearLayout words = RamblerUiKit.createCardGroup(activity, false);
+        RamblerGeminiVocabularyPage.addLanguageRow(activity, words, KEY_LANGUAGE);
+        activity.addGroupRow(
+                words, KEY_VOCABULARY,
+                text(R.string.rambler_section_gemini_vocabulary),
+                RamblerGeminiVocabularyPage.countText(
+                        activity, RamblerGeminiVocabulary.read(activity)),
+                null, true,
+                () -> activity.openSection(
+                        RamblerEnhancementsActivity.SECTION_GEMINI_VOCABULARY));
+        activity.addGroupToParent(page, words);
 
         activity.addSectionHeader(page, text(R.string.rambler_gt_sec_service));
         LinearLayout service = RamblerUiKit.createCardGroup(activity, false);

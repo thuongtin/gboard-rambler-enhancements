@@ -25,14 +25,18 @@ final class RamblerTranscriptMerge {
 
     /** The text in the field around the cursor or selection. Unknown when it could not be read. */
     static final class Field {
-        static final Field UNKNOWN = new Field(false, "", "", false);
+        static final Field UNKNOWN = new Field(false, "", "", false, "");
 
         final boolean known;
         final String before;
         final String after;
         final boolean hasSelection;
+        /** Null when it isn't known whether text is selected. */
+        final String selected;
 
-        private Field(boolean known, String before, String after, boolean hasSelection) {
+        private Field(boolean known, String before, String after,
+                boolean hasSelection, String selected) {
+            this.selected = selected;
             this.known = known;
             this.before = before;
             this.after = after;
@@ -40,12 +44,18 @@ final class RamblerTranscriptMerge {
         }
 
         static Field of(String before, String after, boolean hasSelection) {
-            return new Field(
-                    true, before == null ? "" : before, after == null ? "" : after, hasSelection);
+            return new Field(true, before == null ? "" : before, after == null ? "" : after,
+                    hasSelection, "");
+        }
+
+        /** @param selected empty when nothing is selected, null when that isn't known */
+        static Field of(String before, String after, String selected) {
+            return new Field(true, before == null ? "" : before, after == null ? "" : after,
+                    selected != null && !selected.isEmpty(), selected);
         }
 
         private boolean isEmpty() {
-            return known && !hasSelection && before.isEmpty() && after.isEmpty();
+            return known && "".equals(selected) && !hasSelection && before.isEmpty() && after.isEmpty();
         }
     }
 
@@ -59,6 +69,10 @@ final class RamblerTranscriptMerge {
         String words = transcript.trim();
         if (appendOnly || field.isEmpty()) {
             return aroundWords(raw, words);
+        }
+        if (field.selected == null) {
+            // It could be an answer to a request about the selected text.
+            return null;
         }
         if (field.known && !field.hasSelection) {
             boolean keepsBefore = raw.startsWith(field.before);
@@ -80,7 +94,8 @@ final class RamblerTranscriptMerge {
         if (words.isEmpty() || !sameSpeech(raw, words, SAME_SPEECH)) {
             return null;
         }
-        List<String> old = tokens(field.before + " " + field.after);
+        List<String> old = tokens(
+                field.before + " " + field.selected + " " + field.after);
         if (!old.isEmpty() && (double) shared(tokens(raw), old) / old.size() >= KEEPS_OLD_TEXT) {
             return null;
         }

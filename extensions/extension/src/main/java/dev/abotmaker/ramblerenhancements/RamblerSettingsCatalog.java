@@ -231,6 +231,33 @@ final class RamblerSettingsCatalog {
                     "gemini transcript live preview",
                     RamblerUiKit.IconType.TRANSCRIPT));
             items.add(new SettingSearchItem(
+                    RamblerGeminiTranscriptPage.KEY_LANGUAGE, null, gemini, geminiLabel,
+                    RamblerText.get(context, R.string.rambler_gt_language_title),
+                    RamblerText.get(context, R.string.rambler_gt_language_auto),
+                    "gemini default language ng\u00f4n ng\u1eef m\u1eb7c \u0111\u1ecbnh",
+                    RamblerUiKit.IconType.TRANSCRIPT));
+            items.add(new SettingSearchItem(
+                    RamblerGeminiTranscriptPage.KEY_VOCABULARY, null, gemini, geminiLabel,
+                    RamblerText.get(context, R.string.rambler_section_gemini_vocabulary),
+                    RamblerText.get(context, R.string.rambler_gv_add_summary),
+                    "gemini vocabulary terms names",
+                    RamblerUiKit.IconType.TRANSCRIPT));
+            String vocabulary = RamblerEnhancementsActivity.SECTION_GEMINI_VOCABULARY;
+            String vocabularyLabel =
+                    RamblerText.get(context, R.string.rambler_section_gemini_vocabulary);
+            items.add(new SettingSearchItem(
+                    RamblerGeminiVocabularyPage.KEY_ADD, null, vocabulary, vocabularyLabel,
+                    RamblerText.get(context, R.string.rambler_gv_add_title),
+                    RamblerText.get(context, R.string.rambler_gv_add_summary),
+                    "gemini vocabulary term name sounds like misheard spelling",
+                    RamblerUiKit.IconType.TRANSCRIPT));
+            items.add(new SettingSearchItem(
+                    RamblerGeminiVocabularyPage.KEY_TERMS, null, vocabulary, vocabularyLabel,
+                    RamblerText.get(context, R.string.rambler_gv_terms_title),
+                    RamblerText.get(context, R.string.rambler_gv_empty),
+                    "gemini vocabulary terms list",
+                    RamblerUiKit.IconType.TRANSCRIPT));
+            items.add(new SettingSearchItem(
                     RamblerGeminiTranscriptPage.KEY_STATUS, null, gemini, geminiLabel,
                     RamblerText.get(context, R.string.rambler_gt_key_ready),
                     RamblerText.get(context, R.string.rambler_gt_key_missing_summary),

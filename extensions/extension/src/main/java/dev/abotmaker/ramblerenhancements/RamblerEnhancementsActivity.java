@@ -204,6 +204,7 @@ public final class RamblerEnhancementsActivity extends Activity {
     public static final String SECTION_WAVEFORM = "waveform";
     public static final String SECTION_LIVE_PREVIEW = "live_preview";
     public static final String SECTION_GEMINI_TRANSCRIPT = "gemini_transcript";
+    public static final String SECTION_GEMINI_VOCABULARY = "gemini_vocabulary";
     public static final String SECTION_CUSTOM_INSTRUCTIONS = "custom_instructions";
     public static final String SECTION_BEHAVIOR = "behavior";
     public static final String SECTION_PRODUCTIVITY = "productivity";
@@ -418,6 +419,9 @@ public final class RamblerEnhancementsActivity extends Activity {
                     refreshUiPreservingScroll();
                 });
             });
+        } else if (requestCode == RamblerGeminiVocabularyPage.REQ_IMPORT
+                || requestCode == RamblerGeminiVocabularyPage.REQ_EXPORT) {
+            new RamblerGeminiVocabularyPage(this).onFilePicked(requestCode, uri);
         }
     }
 
@@ -464,6 +468,7 @@ public final class RamblerEnhancementsActivity extends Activity {
         if (SECTION_WAVEFORM.equals(section)
                 || SECTION_LIVE_PREVIEW.equals(section)
                 || SECTION_GEMINI_TRANSCRIPT.equals(section)
+                || SECTION_GEMINI_VOCABULARY.equals(section)
                 || SECTION_CUSTOM_INSTRUCTIONS.equals(section)
                 || SECTION_WRITING_TOOLS.equals(section)
                 || SECTION_BEHAVIOR.equals(section)
@@ -492,6 +497,9 @@ public final class RamblerEnhancementsActivity extends Activity {
         }
         if (SECTION_GEMINI_TRANSCRIPT.equals(normalized)) {
             return RamblerText.get(context, R.string.rambler_section_gemini_transcript);
+        }
+        if (SECTION_GEMINI_VOCABULARY.equals(normalized)) {
+            return RamblerText.get(context, R.string.rambler_section_gemini_vocabulary);
         }
         if (SECTION_CUSTOM_INSTRUCTIONS.equals(normalized)) {
             return RamblerText.get(context, R.string.rambler_section_custom_instructions);
@@ -523,7 +531,7 @@ public final class RamblerEnhancementsActivity extends Activity {
         return RamblerText.get(context, R.string.rambler_section_hub);
     }
 
-    private void openSection(String section) {
+    void openSection(String section) {
         openSection(section, null, null);
     }
 
@@ -597,6 +605,9 @@ public final class RamblerEnhancementsActivity extends Activity {
         } else if (SECTION_GEMINI_TRANSCRIPT.equals(activeSection)
                 && RamblerDynamicConfig.FEATURE_LIVE_PREVIEW) {
             new RamblerGeminiTranscriptPage(this).build(contentContainer);
+        } else if (SECTION_GEMINI_VOCABULARY.equals(activeSection)
+                && RamblerDynamicConfig.FEATURE_LIVE_PREVIEW) {
+            new RamblerGeminiVocabularyPage(this).build(contentContainer);
         } else if (SECTION_CUSTOM_INSTRUCTIONS.equals(activeSection)
                 && RamblerDynamicConfig.FEATURE_CUSTOM_INSTRUCTIONS) {
             buildCustomInstructionsSection();
@@ -775,6 +786,7 @@ public final class RamblerEnhancementsActivity extends Activity {
             SECTION_WAVEFORM,
             SECTION_LIVE_PREVIEW,
             SECTION_GEMINI_TRANSCRIPT,
+            SECTION_GEMINI_VOCABULARY,
             SECTION_CUSTOM_INSTRUCTIONS,
             SECTION_DICTIONARY,
             SECTION_PRODUCTIVITY,
@@ -791,6 +803,7 @@ public final class RamblerEnhancementsActivity extends Activity {
             case SECTION_LIVE_PREVIEW:
                 return RamblerUiKit.IconType.LIVE_PREVIEW;
             case SECTION_GEMINI_TRANSCRIPT:
+            case SECTION_GEMINI_VOCABULARY:
                 return RamblerUiKit.IconType.TRANSCRIPT;
             case SECTION_CUSTOM_INSTRUCTIONS:
                 return RamblerUiKit.IconType.INSTRUCTIONS;
@@ -4856,7 +4869,7 @@ public final class RamblerEnhancementsActivity extends Activity {
         contentContainer.addView(bar, barParams);
     }
 
-    private TextView makeActionChip(
+    TextView makeActionChip(
             String label, boolean enabled, RamblerWaveformDialogs.Palette pal, Runnable onClick) {
         TextView btn = new TextView(this);
         btn.setText(label);
@@ -4878,7 +4891,7 @@ public final class RamblerEnhancementsActivity extends Activity {
         return btn;
     }
 
-    private LinearLayout.LayoutParams actionChipParams(int leftMargin, int rightMargin) {
+    LinearLayout.LayoutParams actionChipParams(int leftMargin, int rightMargin) {
         LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
                 0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.0f);
         params.leftMargin = leftMargin;
@@ -6045,7 +6058,7 @@ public final class RamblerEnhancementsActivity extends Activity {
                 .show();
     }
 
-    private void showConfirmDialog(String title, String message, Runnable onConfirm) {
+    void showConfirmDialog(String title, String message, Runnable onConfirm) {
         new AlertDialog.Builder(this)
                 .setTitle(title)
                 .setMessage(message)
@@ -6094,7 +6107,7 @@ public final class RamblerEnhancementsActivity extends Activity {
         return sb.toString();
     }
 
-    private String readTextFromUri(Uri uri) {
+    String readTextFromUri(Uri uri) {
         try (InputStream in = getContentResolver().openInputStream(uri)) {
             if (in == null) {
                 return "";
@@ -6112,7 +6125,7 @@ public final class RamblerEnhancementsActivity extends Activity {
         }
     }
 
-    private boolean writeTextToUri(Uri uri, String content) {
+    boolean writeTextToUri(Uri uri, String content) {
         try (OutputStream out = getContentResolver().openOutputStream(uri)) {
             if (out == null) {
                 return false;
@@ -6126,13 +6139,13 @@ public final class RamblerEnhancementsActivity extends Activity {
         }
     }
 
-    private void runAsync(Runnable task) {
+    void runAsync(Runnable task) {
         Thread worker = new Thread(task, "rambler-enhancements-ui-io");
         worker.setDaemon(true);
         worker.start();
     }
 
-    private void toastOnMain(String message) {
+    void toastOnMain(String message) {
         mainHandler.post(() -> showToast(message));
     }
 
@@ -6142,7 +6155,7 @@ public final class RamblerEnhancementsActivity extends Activity {
         }
     }
 
-    private void showToast(String message) {
+    void showToast(String message) {
         try {
             Toast.makeText(this, message, Toast.LENGTH_SHORT).show();
         } catch (Throwable ignored) {

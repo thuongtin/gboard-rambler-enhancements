@@ -35,10 +35,17 @@ public final class RamblerLearnedFixesTracker {
     public static final class SurroundingText {
         public final String before;
         public final String after;
+        /** The keyboard's object both were read from, if any. */
+        final Object source;
 
         public SurroundingText(String before, String after) {
+            this(before, after, null);
+        }
+
+        SurroundingText(String before, String after, Object source) {
             this.before = before;
             this.after = after;
+            this.source = source;
         }
     }
 
@@ -879,7 +886,7 @@ public final class RamblerLearnedFixesTracker {
             Object afterObj = afterM.invoke(pdx);
             String before = beforeObj == null ? null : beforeObj.toString();
             String after = afterObj == null ? null : afterObj.toString();
-            return new SurroundingText(before, after);
+            return new SurroundingText(before, after, pdx);
         } catch (Throwable ignored) {
             return null;
         }

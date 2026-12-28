@@ -208,6 +208,8 @@ public final class RamblerBackupManager {
             root.put("snippets", new JSONArray(
                     RamblerTextPipeline.serializeSnippetsJson(
                             RamblerTextPipeline.readSnippets(context))));
+            root.put(RamblerGeminiVocabulary.BACKUP_KEY,
+                    RamblerGeminiVocabulary.toJson(RamblerGeminiVocabulary.read(context)));
             root.put("replaceRules", new JSONArray(
                     RamblerTextPipeline.serializeReplaceRulesJson(
                             RamblerTextPipeline.readReplaceRules(context))));
@@ -690,6 +692,12 @@ public final class RamblerBackupManager {
             if (snippetsArr != null) {
                 RamblerTextPipeline.writeSnippets(
                         context, RamblerTextPipeline.parseSnippetsJson(snippetsArr.toString()));
+                restoredSections++;
+            }
+            JSONArray vocabulary = root.optJSONArray(RamblerGeminiVocabulary.BACKUP_KEY);
+            if (vocabulary != null) {
+                RamblerGeminiVocabulary.write(
+                        context, RamblerGeminiVocabulary.fromJson(vocabulary));
                 restoredSections++;
             }
             JSONArray replaceArr = root.optJSONArray("replaceRules");

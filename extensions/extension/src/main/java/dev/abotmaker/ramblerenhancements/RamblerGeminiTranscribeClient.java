@@ -18,6 +18,7 @@ import java.net.HttpURLConnection;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 
 /**
@@ -27,7 +28,6 @@ import java.util.List;
 final class RamblerGeminiTranscribeClient {
     /** Gemini takes 20 MB per request, and base64 adds a third. */
     static final int MAX_AUDIO_BYTES = 14 * 1024 * 1024;
-    static final int MAX_VOCABULARY = 500;
 
     private static final int CONNECT_TIMEOUT_MS = 8_000;
     private static final int TEST_TIMEOUT_MS = 15_000;
@@ -67,12 +67,19 @@ final class RamblerGeminiTranscribeClient {
 
     static CallResult transcribe(
             List<String> keys, String model, byte[] oggOpus, List<String> vocabulary) {
+        return transcribe(keys, model, oggOpus, vocabulary, Collections.<String>emptyList());
+    }
+
+    /** Without {@code languageCodes}, Gemini finds out the language by itself. */
+    static CallResult transcribe(
+            List<String> keys, String model, byte[] oggOpus,
+            List<String> vocabulary, List<String> languageCodes) {
         if (oggOpus.length > MAX_AUDIO_BYTES) {
             return CallResult.fail("Recording too long", 413, 0);
         }
         byte[] body;
         try {
-            body = requestJson(oggOpus, vocabulary).getBytes(StandardCharsets.UTF_8);
+            body = requestJson(oggOpus, vocabulary, languageCodes).getBytes(StandardCharsets.UTF_8);
         } catch (JSONException impossible) {
             return CallResult.fail("JSONException", 0, 0);
         }
@@ -137,22 +144,28 @@ final class RamblerGeminiTranscribeClient {
         return Math.min(60_000, 15_000 + audioBytes / (64 * 1024) * 1_000);
     }
 
-    static String requestJson(byte[] oggOpus, List<String> vocabulary) throws JSONException {
+    static String requestJson(
+            byte[] oggOpus, List<String> vocabulary, List<String> languageCodes)
+            throws JSONException {
         JSONObject audio = new JSONObject()
                 .put("mimeType", "audio/ogg")
                 .put("data", Base64.encodeToString(oggOpus, Base64.NO_WRAP));
         JSONObject options = new JSONObject().put("mode", "SMART");
-        if (vocabulary != null && !vocabulary.isEmpty()) {
-            JSONArray words = new JSONArray();
-            for (String word : vocabulary) {
-                if (words.length() >= MAX_VOCABULARY) {
-                    break;
-                }
-                if (word != null && !word.trim().isEmpty()) {
-                    words.put(word.trim());
-                }
+        JSONArray words = new JSONArray();
+        for (String word : vocabulary == null
+                ? Collections.<String>emptyList() : vocabulary) {
+            if (words.length() >= RamblerGeminiVocabulary.MAX_TERMS) {
+                break;
             }
+            if (word != null && !word.trim().isEmpty()) {
+                words.put(word.trim());
+            }
+        }
+        if (words.length() > 0) {
             options.put("customVocabulary", words);
+        }
+        if (!languageCodes.isEmpty()) {
+            options.put("languageCodes", new JSONArray(languageCodes));
         }
         return new JSONObject()
                 .put("contents", new JSONArray().put(new JSONObject()

@@ -15,6 +15,8 @@ final class RamblerGeminiTranscriptSettings {
     static final String PREF_KEY_FALLBACK = "pref_rambler_gemini_transcript_fallback";
     static final String PREF_KEY_WAIT_SECONDS = "pref_rambler_gemini_transcript_wait_seconds";
     static final String PREF_KEY_MODEL = "pref_rambler_gemini_transcript_model";
+    /** One of {@link RamblerGeminiLanguages#choices()}. */
+    static final String PREF_KEY_LANGUAGE = "pref_rambler_gemini_transcript_language";
     /** How the last dictation went. Never holds words or an error text from the server. */
     static final String PREF_KEY_LAST_OUTCOME = "pref_rambler_gemini_transcript_last_outcome";
 
@@ -24,6 +26,7 @@ final class RamblerGeminiTranscriptSettings {
             PREF_KEY_FALLBACK,
             PREF_KEY_WAIT_SECONDS,
             PREF_KEY_MODEL,
+            PREF_KEY_LANGUAGE,
             PREF_KEY_LAST_OUTCOME
     };
 
@@ -104,6 +107,18 @@ final class RamblerGeminiTranscriptSettings {
         return MODEL.matcher(name).matches() ? name : DEFAULT_MODEL;
     }
 
+    static String readLanguage(Context context) {
+        SharedPreferences prefs = RamblerEnhancementsSettings.preferencesOrNull(context);
+        return RamblerGeminiLanguages.normalize(
+                prefs == null ? null : prefs.getString(PREF_KEY_LANGUAGE, null));
+    }
+
+    static boolean writeLanguage(Context context, String choice) {
+        SharedPreferences prefs = RamblerEnhancementsSettings.preferencesOrNull(context);
+        return prefs != null && prefs.edit()
+                .putString(PREF_KEY_LANGUAGE, RamblerGeminiLanguages.normalize(choice)).commit();
+    }
+
     /** Saves that the last dictation used Gemini's words. */
     static void writeUsed(Context context, long tookMs) {
         writeOutcome(context, "OK:" + tookMs);
@@ -146,6 +161,7 @@ final class RamblerGeminiTranscriptSettings {
         out.put("geminiTranscriptFallback", readFallback(context));
         out.put("geminiTranscriptWaitSeconds", readWaitSeconds(context));
         out.put("geminiTranscriptModel", readModel(context));
+        out.put("geminiTranscriptLanguage", readLanguage(context));
     }
 
     static void importFrom(Context context, JSONObject in) {
@@ -163,6 +179,9 @@ final class RamblerGeminiTranscriptSettings {
         }
         if (in.has("geminiTranscriptModel")) {
             writeModel(context, in.optString("geminiTranscriptModel"));
+        }
+        if (in.has("geminiTranscriptLanguage")) {
+            writeLanguage(context, in.optString("geminiTranscriptLanguage"));
         }
     }
 
