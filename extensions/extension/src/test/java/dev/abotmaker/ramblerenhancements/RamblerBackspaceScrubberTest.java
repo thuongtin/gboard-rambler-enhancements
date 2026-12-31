@@ -10,9 +10,13 @@ import static org.robolectric.Shadows.shadowOf;
 
 import android.app.Activity;
 import android.content.Context;
+import android.graphics.Bitmap;
+import android.graphics.Canvas;
 import android.graphics.Rect;
+import android.graphics.RectF;
 import android.os.Looper;
 import android.os.SystemClock;
+import android.provider.Settings;
 import android.text.Editable;
 import android.text.InputType;
 import android.text.Selection;
@@ -51,7 +55,7 @@ public class RamblerBackspaceScrubberTest {
     private static final String FLAG = "🇻🇳";
     private static final float BACKSPACE_X = 370f;
     private static final float ROW_Y = 125f;
-    /** 395px wide track / 20, clamped to 10..18dp at density 1. */
+    /** 400px wide row / 20, clamped to 10..18dp at density 1. */
     private static final float DETENT = 18f;
 
     private Activity activity;
@@ -516,33 +520,185 @@ public class RamblerBackspaceScrubberTest {
     }
 
     @Test
-    public void trackCoversTheBackspaceRowOnlyOnItsOwnSideOfASplit() {
+    public void rowSpansTheWholeBodyAndItsOwnHeight() {
+        addKey(0, 50, 40, "a");
+        addKey(0, 150, 400, "Space");
+        layoutKeyboard();
         start();
-        Rect track = RamblerBackspaceScrubber.trackForTesting();
-        assertEquals(new Rect(0, 100, 395, 150), track);
-        send(MotionEvent.ACTION_CANCEL, BACKSPACE_X);
+        // 2dp of bleed above and below the 100..150 row, edge to edge.
+        assertEquals(new Rect(0, 98, 400, 152), RamblerBackspaceScrubber.trackForTesting());
+    }
 
-        keyboard.removeViews(0, 5);
-        addKey(0, 100, 50, "z");
-        keyboard.measure(exactly(400), exactly(220));
-        keyboard.layout(keyboard.getLeft(), keyboard.getTop(),
-                keyboard.getRight(), keyboard.getBottom());
+    /** Pad Mini split layout: Backspace lives in a container that only holds the right half. */
+    @Test
+    public void splitKeyboardRowIncludesTheFarHalf() {
+        keyboard.removeAllViews();
+        FrameLayout leftHalf = new FrameLayout(activity);
+        FrameLayout rightHalf = new FrameLayout(activity);
+        keyboard.addView(leftHalf, new FrameLayout.LayoutParams(150, 220));
+        FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(150, 220);
+        params.leftMargin = 250;
+        keyboard.addView(rightHalf, params);
+        addKey(leftHalf, 5, 100, 50, "Shift");
+        addKey(leftHalf, 60, 100, 35, "z");
+        addKey(rightHalf, 0, 100, 35, "v");
+        addKey(rightHalf, 90, 100, 55, "Delete");
+        layoutKeyboard();
         start();
-        assertEquals(215, RamblerBackspaceScrubber.trackForTesting().left);
+        assertEquals(new Rect(0, 98, 400, 152), RamblerBackspaceScrubber.trackForTesting());
+    }
+
+    @Test
+    public void rowStaysInsideTheKeyboardBody() {
+        keyboard.removeAllViews();
+        addKey(0, 170, 50, "Shift");
+        addKey(340, 170, 60, "Delete");
+        layoutKeyboard();
+        Rect row = new Rect();
+        List<Rect> keys = new ArrayList<>();
+        RamblerBackspaceScrubber.computeRow(keyboard,
+                List.of(keyboard.getChildAt(0), keyboard.getChildAt(1)),
+                new Rect(340, 170, 400, 220), 1f, row, keys);
+        assertEquals(new Rect(0, 168, 400, 220), row);
+        assertEquals(2, keys.size());
+    }
+
+    @Test
+    public void wideRowsKeepAShortDetent() {
+        assertEquals(DETENT, RamblerBackspaceScrubber.detentFor(400, 1f), 0.01f);
+        assertEquals(14f, RamblerBackspaceScrubber.detentFor(700, 1f), 0.01f);
+    }
+
+    @Test
+    public void curtainIsOpaqueAndTakesTheKeyboardBackground() {
+        keyboard.setBackgroundColor(0xFF101417);
+        start();
+        RamblerBackspaceScrubberOverlay overlay = RamblerBackspaceScrubber.overlayForTesting();
+        assertEquals(0xFF101417, overlay.curtainPixelForTesting(0, 0));
+        assertEquals(0xFF101417, overlay.curtainPixelForTesting(399, 53));
+        assertEquals(1f, RamblerBackspaceScrubberOverlay.curtainAlpha(1f), 0f);
+    }
+
+    @Test
+    public void countBadgeNeverOverlapsTheThumb() {
+        RectF track = new RectF(3f, 100f, 397f, 150f);
+        RectF thumb = new RectF();
+        RectF badge = new RectF();
+        for (float x = track.left; x <= track.right - 55f; x += 0.5f) {
+            thumb.set(x, 102f, x + 55f, 148f);
+            RamblerBackspaceScrubberOverlay.layoutBadge(track, thumb, 34f, 22f, 10f, badge);
+            assertFalse("badge shown at " + x, badge.isEmpty());
+            assertTrue(badge.right <= thumb.left || badge.left >= thumb.right);
+            assertTrue(badge.left >= track.left && badge.right <= track.right);
+        }
+        thumb.set(342f, 102f, 397f, 148f);
+        RamblerBackspaceScrubberOverlay.layoutBadge(track, thumb, 34f, 22f, 10f, badge);
+        assertTrue("left of a thumb at the right end", badge.right < thumb.left);
+        thumb.set(3f, 102f, 58f, 148f);
+        RamblerBackspaceScrubberOverlay.layoutBadge(track, thumb, 34f, 22f, 10f, badge);
+        assertTrue("right of a thumb at the left end", badge.left > thumb.right);
+    }
+
+    @Test
+    public void ticksNearTheThumbStandTaller() {
+        float radius = 56f;
+        float previous = Float.MAX_VALUE;
+        for (float distance : new float[]{0f, 14f, 28f, 42f, 56f}) {
+            float height = RamblerBackspaceScrubberOverlay.tickHalfHeight(
+                    50f, false, RamblerBackspaceScrubberOverlay.waveFactor(distance, radius));
+            assertTrue(height < previous);
+            previous = height;
+        }
+        assertEquals(0f, RamblerBackspaceScrubberOverlay.waveFactor(200f, radius), 0f);
+        assertTrue(RamblerBackspaceScrubberOverlay.tickHalfHeight(50f, true, 0f)
+                > RamblerBackspaceScrubberOverlay.tickHalfHeight(50f, false, 0f));
+    }
+
+    @Test
+    public void enterChoreographyPopsUnfurlsAndCascades() {
+        assertEquals(1f, RamblerBackspaceScrubberOverlay.popScale(0f), 0.001f);
+        assertEquals(1.12f, RamblerBackspaceScrubberOverlay.popScale(0.3f), 0.001f);
+        assertEquals(1f, RamblerBackspaceScrubberOverlay.popScale(1f), 0f);
+        assertEquals(0f, RamblerBackspaceScrubberOverlay.unfurl(0f), 0.001f);
+        assertTrue("springs past", RamblerBackspaceScrubberOverlay.unfurl(0.8f) > 1f);
+        assertEquals(1f, RamblerBackspaceScrubberOverlay.unfurl(1f), 0.001f);
+        assertTrue(RamblerBackspaceScrubberOverlay.cascade(0.4f, 0f)
+                > RamblerBackspaceScrubberOverlay.cascade(0.4f, 1f));
+        assertEquals(1f, RamblerBackspaceScrubberOverlay.cascade(1f, 1f), 0.001f);
+    }
+
+    @Test
+    public void overlayDrawsThroughEveryStageAndLeavesAfterTheExit() {
+        editor.type("one two three four five six seven eight nine ten eleven twelve");
+        start();
+        RamblerBackspaceScrubberOverlay overlay = RamblerBackspaceScrubber.overlayForTesting();
+        Canvas canvas = new Canvas(Bitmap.createBitmap(400, 220, Bitmap.Config.ARGB_8888));
+        overlay.draw(canvas);
+        idle(90);
+        overlay.draw(canvas);
+        move(2f);
+        idle(400);
+        overlay.draw(canvas);
+        up(2f);
+        overlay.draw(canvas);
+        idle(RamblerBackspaceScrubberOverlay.EXIT_MS / 2);
+        overlay.draw(canvas);
+        idle(RamblerBackspaceScrubberOverlay.EXIT_MS);
+        assertNull(RamblerBackspaceScrubber.overlayForTesting());
+    }
+
+    @Test
+    public void reducedMotionKeepsTheCurtainAndDropsTheSpring() {
+        Settings.Global.putFloat(
+                activity.getContentResolver(), Settings.Global.ANIMATOR_DURATION_SCALE, 0f);
+        try {
+            keyboard.setBackgroundColor(0xFF101417);
+            start();
+            RamblerBackspaceScrubberOverlay overlay =
+                    RamblerBackspaceScrubber.overlayForTesting();
+            assertTrue(overlay.isReduceMotionForTesting());
+            assertEquals(0xFF101417, overlay.curtainPixelForTesting(0, 0));
+            assertNotNull(RamblerBackspaceScrubber.pillForTesting());
+        } finally {
+            Settings.Global.putFloat(
+                    activity.getContentResolver(), Settings.Global.ANIMATOR_DURATION_SCALE, 1f);
+        }
     }
 
     @Test
     public void previewStrikesThroughOnlyTheMarkedText() {
         start();
-        move(BACKSPACE_X - DETENT * 5 - 1);
         RamblerBackspacePreviewPill pill = RamblerBackspaceScrubber.pillForTesting();
         assertNotNull(pill);
+        assertNull("no count before anything is marked", pill.badgeForTesting());
+        move(BACKSPACE_X - DETENT * 5 - 1);
         Spanned shown = (Spanned) pill.textForTesting();
         StrikethroughSpan[] spans = shown.getSpans(0, shown.length(), StrikethroughSpan.class);
         assertEquals(1, spans.length);
         assertEquals("world", shown.subSequence(
                 shown.getSpanStart(spans[0]), shown.getSpanEnd(spans[0])).toString());
-        assertEquals("hello world|", shown.toString());
+        assertEquals("hello |world", shown.toString());
+        assertEquals(1, shown.getSpans(
+                6, 7, RamblerBackspacePreviewPill.CaretSpan.class).length);
+        assertEquals("\u22125", pill.badgeForTesting().toString());
+        up(BACKSPACE_X - DETENT * 5 - 1);
+        idle(RamblerBackspacePreviewPill.EXIT_MS + 20);
+        assertFalse(pill.isShowingForTesting());
+    }
+
+    @Test
+    public void previewLeavesWhenLivePreviewAppearsMidGesture() throws Exception {
+        start();
+        RamblerBackspacePreviewPill pill = RamblerBackspaceScrubber.pillForTesting();
+        PopupWindow live = new PopupWindow(new View(activity), 10, 10);
+        live.showAtLocation(keyboard, 0, 0, 0);
+        setLivePreviewPopup(live);
+        try {
+            move(BACKSPACE_X - DETENT * 2 - 1);
+            assertFalse(pill.isShowingForTesting());
+        } finally {
+            live.dismiss();
+        }
     }
 
     @Test
@@ -573,13 +729,24 @@ public class RamblerBackspaceScrubberTest {
         send(MotionEvent.ACTION_UP, BACKSPACE_X);
     }
 
+    private void layoutKeyboard() {
+        keyboard.measure(exactly(400), exactly(220));
+        keyboard.layout(keyboard.getLeft(), keyboard.getTop(),
+                keyboard.getRight(), keyboard.getBottom());
+    }
+
     private void addKey(int left, int top, int width, String description) {
+        addKey(keyboard, left, top, width, description);
+    }
+
+    private void addKey(
+            FrameLayout parent, int left, int top, int width, String description) {
         SoftKeyView key = new SoftKeyView(activity);
         key.setContentDescription(description);
         FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(width, 50);
         params.leftMargin = left;
         params.topMargin = top;
-        keyboard.addView(key, params);
+        parent.addView(key, params);
     }
 
     private static int exactly(int size) {

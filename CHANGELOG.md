@@ -4,6 +4,7 @@
 
 ### ✨ New Features
 
+* **Gboard - Backspace scrubber:** The scrubber now covers the whole key row, both halves of a split keyboard included, with a new animated track, a count chip that stays clear of the thumb and a refreshed preview pill
 * **Gboard - Backspace scrubber:** Hold Backspace, drag left to mark text and back right to unmark it. A preview shows what will go, and nothing is deleted until you lift your finger. You can switch to swiping left from Backspace, or step by whole words
 * **Gboard - How to enable:** The Backspace scrubber is off at first. Turn it on under **Rambler Enhancements -> Voice actions and replacements -> Gestures**
 * **Gboard - Gemini transcript (experimental):** Let Gemini write down what you say instead of Google, with your own Gemini key. Use it for voice typing, for the live preview, or both. If Gemini can't be reached or takes too long, Google's words are used, or nothing is inserted if you prefer that

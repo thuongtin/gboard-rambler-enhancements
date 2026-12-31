@@ -44,7 +44,10 @@ public final class RamblerBackspaceScrubber {
     private static final float EDGE_ZONE_DP = 16f;
     private static final float MIN_DETENT_DP = 10f;
     private static final float MAX_DETENT_DP = 18f;
-    private static final float ROW_GAP_DP = 24f;
+    private static final float ROW_BLEED_DP = 2f;
+    /** Rows wider than this (tablets) use a fixed detent so marking stays quick. */
+    private static final float WIDE_ROW_DP = 480f;
+    private static final float WIDE_DETENT_DP = 14f;
     private static final float BODY_MIN_HEIGHT_DP = 96f;
     private static final int PREVIEW_AFTER_CHARS = 40;
 
@@ -83,7 +86,10 @@ public final class RamblerBackspaceScrubber {
         float lastX;
         MotionEvent lastEvent;
         final Rect backspace = new Rect();
+        /** The whole key row, both halves of a split keyboard included. */
         final Rect track = new Rect();
+        final List<Rect> rowKeys = new ArrayList<Rect>();
+        boolean deleted;
 
         Runnable holdTimer;
         Runnable edgeTimer;
@@ -192,17 +198,17 @@ public final class RamblerBackspaceScrubber {
                     update(s, event.getX(index));
                 }
                 commit(s);
-                end(false);
+                end(false, true);
                 break;
             case MotionEvent.ACTION_POINTER_UP:
                 if (event.getPointerId(event.getActionIndex()) == s.pointerId) {
                     commit(s);
-                    end(true);
+                    end(true, true);
                 }
                 break;
             case MotionEvent.ACTION_CANCEL:
                 restoreSelection(s);
-                end(false);
+                end(false, false);
                 break;
             default:
                 break;
@@ -252,7 +258,7 @@ public final class RamblerBackspaceScrubber {
         s.downY = event.getY();
         s.lastX = s.downX;
         s.backspace.set(backspace);
-        computeTrack(host, keys, backspace, density, s.track);
+        computeRow(host, keys, backspace, density, s.track, s.rowKeys);
         remember(s, event);
         session = s;
         state = State.ARMED;
@@ -330,9 +336,7 @@ public final class RamblerBackspaceScrubber {
         s.wordOffsets = wordOffsets(s.before, truncated);
         s.offsets = s.wordUnit ? s.wordOffsets : characterOffsets(s.before, truncated);
         s.originX = originX;
-        float detent = s.track.width() / 20f;
-        s.detentPx = Math.max(MIN_DETENT_DP * s.density,
-                Math.min(MAX_DETENT_DP * s.density, detent));
+        s.detentPx = detentFor(s.track.width(), s.density);
         state = State.SCRUBBING;
 
         if (host.getParent() != null) {
@@ -351,7 +355,7 @@ public final class RamblerBackspaceScrubber {
         };
         host.addOnAttachStateChangeListener(s.detachGuard);
         s.overlay = RamblerBackspaceScrubberOverlay.attach(
-                host, s.track, s.backspace, s.originX, s.detentPx);
+                host, s.track, s.backspace, s.rowKeys, s.originX, s.detentPx);
         s.pill = RamblerBackspacePreviewPill.create(host);
         render(s);
         RamblerDictationHaptics.playScrubberDetent(host.getContext());
@@ -391,6 +395,9 @@ public final class RamblerBackspaceScrubber {
     /** Holding the finger at the left edge keeps marking, one word at a time. */
     private static void updateEdgeScroll(final Session s, float x) {
         boolean atEdge = x <= s.track.left + EDGE_ZONE_DP * s.density && x < s.originX;
+        if (s.overlay != null) {
+            s.overlay.setEdgeActive(atEdge);
+        }
         if (!atEdge) {
             stopEdgeScroll(s);
             return;
@@ -444,7 +451,7 @@ public final class RamblerBackspaceScrubber {
             s.overlay.setStagedCount(s.staged);
         }
         if (s.pill != null) {
-            s.pill.update(s.before, s.offsets[s.staged], s.after);
+            s.pill.update(s.before, s.offsets[s.staged], s.after, s.staged);
         }
     }
 
@@ -462,7 +469,7 @@ public final class RamblerBackspaceScrubber {
         }
         s.ic.beginBatchEdit();
         try {
-            s.ic.commitText("", 1);
+            s.deleted = s.ic.commitText("", 1);
         } finally {
             s.ic.endBatchEdit();
         }
@@ -513,10 +520,11 @@ public final class RamblerBackspaceScrubber {
                 RamblerLog.w("Scrubber", "restore failed: " + t.getClass().getSimpleName());
             }
         }
-        end(swallowRest);
+        end(swallowRest, false);
     }
 
-    private static void end(boolean swallowRest) {
+    /** {@code released} is true when the finger lifted, so the preview may fade out. */
+    private static void end(boolean swallowRest, boolean released) {
         Session s = session;
         session = null;
         state = swallowRest ? State.SWALLOW : State.IDLE;
@@ -536,10 +544,14 @@ public final class RamblerBackspaceScrubber {
             host.removeOnAttachStateChangeListener(s.detachGuard);
         }
         if (s.overlay != null) {
-            s.overlay.dismiss();
+            s.overlay.dismiss(s.deleted);
         }
         if (s.pill != null) {
-            s.pill.dismiss();
+            if (released) {
+                s.pill.fadeOut();
+            } else {
+                s.pill.dismiss();
+            }
         }
     }
 
@@ -660,27 +672,39 @@ public final class RamblerBackspaceScrubber {
         host.offsetDescendantRectToMyCoords(key, out);
     }
 
-    /** The run of keys touching Backspace on its row. A split keyboard's far half is left out. */
-    private static void computeTrack(
-            ViewGroup host, List<View> keys, Rect backspace, float density, Rect out) {
-        float maxGap = Math.max(ROW_GAP_DP * density, backspace.width() * 0.6f);
-        List<Rect> row = new ArrayList<Rect>();
+    /**
+     * The full width of the keyboard body at the height of the Backspace row, so the scrubber
+     * hides every key there, including the far half of a split keyboard. {@code rowKeys} gets
+     * the bounds of those keys.
+     */
+    static void computeRow(ViewGroup host, List<View> keys, Rect backspace, float density,
+            Rect out, List<Rect> rowKeys) {
+        out.set(backspace);
+        out.left = Math.min(out.left, host.getPaddingLeft());
+        out.right = Math.max(out.right, host.getWidth() - host.getPaddingRight());
+        rowKeys.clear();
         for (View key : keys) {
             Rect rect = new Rect();
             boundsIn(host, key, rect);
-            if (rect.centerY() >= backspace.top && rect.centerY() <= backspace.bottom
-                    && rect.left < backspace.left) {
-                row.add(rect);
+            if (rect.centerY() >= backspace.top && rect.centerY() <= backspace.bottom) {
+                rowKeys.add(rect);
+                out.union(rect);
             }
         }
-        row.sort((a, b) -> b.right - a.right);
-        out.set(backspace);
-        for (Rect rect : row) {
-            if (out.left - rect.right > maxGap) {
-                break;
-            }
-            out.left = Math.min(out.left, rect.left);
+        int bleed = Math.round(ROW_BLEED_DP * density);
+        out.top -= bleed;
+        out.bottom += bleed;
+        if (!out.intersect(0, 0, host.getWidth(), host.getHeight())) {
+            out.set(backspace);
         }
+    }
+
+    static float detentFor(int rowWidth, float density) {
+        if (rowWidth > WIDE_ROW_DP * density) {
+            return WIDE_DETENT_DP * density;
+        }
+        return Math.max(MIN_DETENT_DP * density,
+                Math.min(MAX_DETENT_DP * density, rowWidth / 20f));
     }
 
     /**
@@ -806,6 +830,10 @@ public final class RamblerBackspaceScrubber {
         return state == State.SCRUBBING ? session.offsets[session.staged] : 0;
     }
 
+    static RamblerBackspaceScrubberOverlay overlayForTesting() {
+        return session == null ? null : session.overlay;
+    }
+
     static RamblerBackspacePreviewPill pillForTesting() {
         return session == null ? null : session.pill;
     }
@@ -815,7 +843,7 @@ public final class RamblerBackspaceScrubber {
     }
 
     static void resetForTesting() {
-        end(false);
+        end(false, false);
         inputConnectionOverrideForTesting = null;
         editorInfoOverrideForTesting = null;
     }
