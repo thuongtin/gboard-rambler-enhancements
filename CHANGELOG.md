@@ -8,6 +8,7 @@
 * **Gboard - Gemini vocabulary:** Give Gemini up to 1,000 names and terms to spell correctly. Each term can list what it sounds like, for example "or car" for **Orca**, and those spellings are corrected in what Gemini writes. Switch terms off one by one, search them, or bring them in from a `.txt` file
 * **Gboard - Default language for Gemini transcript:** Choose the language you speak, such as English or Tiếng Việt, follow the keyboard, or let Gemini detect it
 * **Gboard - How to enable:** Gemini transcript is off at first. Turn it on under **Rambler Enhancements -> Dictating -> Gemini transcript**. It uses the Gemini key saved under **AI service**, and **Test the connection** checks the key and the model. The language and the vocabulary are under **Language and words** on the same page
+* **Gboard - Telegram TinyASR (experimental):** Run on-device speech recognition with Telegram's open-source TinyASR engine (arm64-v8a) for voice typing, live preview, or both without an API key. Download any of the 75 official language packs from Hugging Face with SHA-256 verification, reuse your Gemini vocabulary and sounds-like fixes, and fall back to Google if a model is missing or inference fails
 
 ## [4.2.0](https://github.com/abotmaker/gboard-rambler-enhancements/compare/v4.1.0...v4.2.0) (2026-12-29)
 

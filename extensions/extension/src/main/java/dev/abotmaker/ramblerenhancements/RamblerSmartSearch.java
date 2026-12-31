@@ -147,6 +147,24 @@ final class RamblerSmartSearch {
                     "轉錄", "語音轉文字", "詞彙表", "諧音", "預設語言"),
 
             new Intent(
+                    new String[]{RamblerTinyAsrPage.KEY_DICTATION,
+                            RamblerTinyAsrPage.KEY_PREVIEW,
+                            RamblerTinyAsrPage.KEY_STORAGE,
+                            RamblerTinyAsrPage.KEY_BROWSE_PACKS,
+                            RamblerTinyAsrPage.KEY_LANGUAGE,
+                            RamblerTinyAsrPage.KEY_USE_VOCABULARY},
+                    "tinyasr", "tiny asr", "telegram asr", "telegram tinyasr",
+                    "offline voice", "offline dictation", "offline speech", "offline transcription",
+                    "local speech", "local voice", "local asr", "on-device", "on device",
+                    "no api key", "language pack", "download model", "tinylid", "silero vad",
+                    "офлайн голос", "офлайн диктов", "офлайн распознав", "оффлайн голос",
+                    "оффлайн распознав", "на устройстве", "без ключа", "языковой пакет",
+                    "скачать модель", "распознавание на устройстве",
+                    "офлайн диктув", "офлайн розпізнав", "на пристрої", "мовний пакет",
+                    "завантажити модель", "розпізнавання на пристрої",
+                    "離線語音", "本機語音", "裝置端", "離線辨識", "離線轉錄", "語言包", "下載模型", "免金鑰"),
+
+            new Intent(
                     new String[]{"waveform_presets", "listening_animation", "processing_animation",
                             "listening_color", "processing_color", "hex_tuning"},
                     "waveform", "wave", "dots", "dot scope", "glow", "halo", "brighter", "dimmer",

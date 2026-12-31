@@ -209,6 +209,7 @@ public final class RamblerEnhancementsActivity extends Activity {
     public static final String SECTION_LIVE_PREVIEW = "live_preview";
     public static final String SECTION_GEMINI_TRANSCRIPT = "gemini_transcript";
     public static final String SECTION_GEMINI_VOCABULARY = "gemini_vocabulary";
+    public static final String SECTION_TINYASR = "telegram_tinyasr";
     public static final String SECTION_CUSTOM_INSTRUCTIONS = "custom_instructions";
     public static final String SECTION_BEHAVIOR = "behavior";
     public static final String SECTION_PRODUCTIVITY = "productivity";
@@ -362,6 +363,7 @@ public final class RamblerEnhancementsActivity extends Activity {
         // activity, so a page that shows what another page changes must be listed here.
         if (activeSection == null
                 || SECTION_GEMINI_TRANSCRIPT.equals(activeSection)
+                || SECTION_TINYASR.equals(activeSection)
                 || SECTION_HISTORY.equals(activeSection)
                 || SECTION_HISTORY_LIST.equals(activeSection)
                 || SECTION_CUSTOM_INSTRUCTIONS.equals(activeSection)
@@ -501,6 +503,7 @@ public final class RamblerEnhancementsActivity extends Activity {
                 || SECTION_LIVE_PREVIEW.equals(section)
                 || SECTION_GEMINI_TRANSCRIPT.equals(section)
                 || SECTION_GEMINI_VOCABULARY.equals(section)
+                || SECTION_TINYASR.equals(section)
                 || SECTION_CUSTOM_INSTRUCTIONS.equals(section)
                 || SECTION_WRITING_TOOLS.equals(section)
                 || SECTION_BEHAVIOR.equals(section)
@@ -532,6 +535,9 @@ public final class RamblerEnhancementsActivity extends Activity {
         }
         if (SECTION_GEMINI_VOCABULARY.equals(normalized)) {
             return RamblerText.get(context, R.string.rambler_section_gemini_vocabulary);
+        }
+        if (SECTION_TINYASR.equals(normalized)) {
+            return RamblerText.get(context, R.string.rambler_section_tinyasr);
         }
         if (SECTION_CUSTOM_INSTRUCTIONS.equals(normalized)) {
             return RamblerText.get(context, R.string.rambler_section_custom_instructions);
@@ -640,6 +646,9 @@ public final class RamblerEnhancementsActivity extends Activity {
         } else if (SECTION_GEMINI_VOCABULARY.equals(activeSection)
                 && RamblerDynamicConfig.FEATURE_LIVE_PREVIEW) {
             new RamblerGeminiVocabularyPage(this).build(contentContainer);
+        } else if (SECTION_TINYASR.equals(activeSection)
+                && RamblerDynamicConfig.FEATURE_LIVE_PREVIEW) {
+            new RamblerTinyAsrPage(this).build(contentContainer);
         } else if (SECTION_CUSTOM_INSTRUCTIONS.equals(activeSection)
                 && RamblerDynamicConfig.FEATURE_CUSTOM_INSTRUCTIONS) {
             buildCustomInstructionsSection();
@@ -819,6 +828,7 @@ public final class RamblerEnhancementsActivity extends Activity {
             SECTION_LIVE_PREVIEW,
             SECTION_GEMINI_TRANSCRIPT,
             SECTION_GEMINI_VOCABULARY,
+            SECTION_TINYASR,
             SECTION_CUSTOM_INSTRUCTIONS,
             SECTION_DICTIONARY,
             SECTION_PRODUCTIVITY,
@@ -837,6 +847,8 @@ public final class RamblerEnhancementsActivity extends Activity {
             case SECTION_GEMINI_TRANSCRIPT:
             case SECTION_GEMINI_VOCABULARY:
                 return RamblerUiKit.IconType.TRANSCRIPT;
+            case SECTION_TINYASR:
+                return RamblerUiKit.IconType.TINYASR;
             case SECTION_CUSTOM_INSTRUCTIONS:
                 return RamblerUiKit.IconType.INSTRUCTIONS;
             case SECTION_DICTIONARY:
@@ -1121,6 +1133,13 @@ public final class RamblerEnhancementsActivity extends Activity {
                     RamblerText.get(this, R.string.rambler_hub_gemini_transcript_summary),
                     RamblerGeminiTranscriptPage.hubBadge(this),
                     () -> openSection(SECTION_GEMINI_TRANSCRIPT));
+            addHubCategoryRow(
+                    dictating,
+                    RamblerUiKit.IconType.TINYASR,
+                    RamblerText.get(this, R.string.rambler_section_tinyasr),
+                    RamblerText.get(this, R.string.rambler_hub_tinyasr_summary),
+                    RamblerTinyAsrPage.hubBadge(this),
+                    () -> openSection(SECTION_TINYASR));
         }
         addHubGroup(hubBodyContainer, R.string.rambler_hub_group_voice, dictating);
 
@@ -6086,6 +6105,7 @@ public final class RamblerEnhancementsActivity extends Activity {
         return SECTION_WAVEFORM.equals(section)
                 || SECTION_LIVE_PREVIEW.equals(section)
                 || SECTION_GEMINI_TRANSCRIPT.equals(section)
+                || SECTION_TINYASR.equals(section)
                 || SECTION_BEHAVIOR.equals(section);
     }
 

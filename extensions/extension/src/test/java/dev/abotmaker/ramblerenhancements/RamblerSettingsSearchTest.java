@@ -42,7 +42,7 @@ public class RamblerSettingsSearchTest {
     private static final String[] PAGES = {
             "waveform", "custom_instructions", "writing_tools", "behavior", "productivity",
             "post_ai", "dictionary", "history", "backup", "gemini_transcript",
-            "gemini_vocabulary"};
+            "gemini_vocabulary", "telegram_tinyasr"};
 
     /** Short messages, errors, screen reader labels, and texts shown on the keyboard itself. */
     private static final Pattern NOT_A_SETTING = Pattern.compile(
@@ -504,6 +504,8 @@ public class RamblerSettingsSearchTest {
         assertTrue(sent.contains("default_instruction"));
         assertTrue(sent.contains("stored_words"));
         assertTrue(sent.contains(RamblerGeminiVocabularyPage.KEY_TERMS));
+        assertTrue(sent.contains(RamblerTinyAsrPage.KEY_DICTATION));
+        assertTrue(sent.contains(RamblerTinyAsrPage.KEY_STORAGE));
         hub.finish();
     }
 
@@ -516,6 +518,55 @@ public class RamblerSettingsSearchTest {
                 entries, "how to transcribe speech to text with gemini");
         assertFalse(result.matches.isEmpty());
         assertEquals(RamblerGeminiTranscriptPage.KEY_DICTATION, result.matches.get(0).entry.key);
+    }
+
+    @Test
+    public void smartSearchMatchesTinyAsrIntentsAcrossLanguages() {
+        String[][] intentCases = {
+                {"en", "offline voice typing without api key", RamblerTinyAsrPage.KEY_DICTATION},
+                {"en", "local speech recognition on device", RamblerTinyAsrPage.KEY_DICTATION},
+                {"en", "telegram asr voice typing", RamblerTinyAsrPage.KEY_DICTATION},
+                {"en", "telegram asr language pack", RamblerTinyAsrPage.KEY_BROWSE_PACKS},
+                {"ru", "распознавание на устройстве без ключа", RamblerTinyAsrPage.KEY_DICTATION},
+                {"uk", "розпізнавання на пристрої мовний пакет", RamblerTinyAsrPage.KEY_DICTATION},
+                {"zh-Hant", "離線語音辨識語言包", RamblerTinyAsrPage.KEY_DICTATION}
+        };
+        try {
+            RamblerEnhancementsSettings.writeUiLanguage(context, "en");
+            List<RamblerSettingsSearch.Entry> enEntries = RamblerSettingsSearch.complete(
+                    context, RamblerSettingsSearch.fromCatalog(
+                            RamblerSettingsCatalog.allSearchableSettings(context)));
+            RamblerSettingsSearch.Result direct = RamblerSettingsSearch.find(enEntries, "tinyasr");
+            assertFalse("Expected matches for tinyasr", direct.matches.isEmpty());
+            assertEquals(RamblerEnhancementsActivity.SECTION_TINYASR,
+                    direct.matches.get(0).entry.section);
+            boolean hasDictation = false;
+            for (RamblerSettingsSearch.Match m : direct.matches) {
+                if (RamblerTinyAsrPage.KEY_DICTATION.equals(m.entry.key)) {
+                    hasDictation = true;
+                    break;
+                }
+            }
+            assertTrue("Expected tinyasr_dictation in results for tinyasr", hasDictation);
+
+            for (String[] testCase : intentCases) {
+                RamblerEnhancementsSettings.writeUiLanguage(context, testCase[0]);
+                List<RamblerSettingsSearch.Entry> entries = RamblerSettingsSearch.complete(
+                        context, RamblerSettingsSearch.fromCatalog(
+                                RamblerSettingsCatalog.allSearchableSettings(context)));
+                RamblerSettingsSearch.Result result = RamblerSettingsSearch.find(
+                        entries, testCase[1]);
+                assertFalse("Expected match for [" + testCase[0] + "] " + testCase[1],
+                        result.matches.isEmpty());
+                assertEquals("Unexpected TinyASR top match for [" + testCase[0] + "] "
+                                + testCase[1],
+                        testCase[2],
+                        result.matches.get(0).entry.key);
+            }
+        } finally {
+            RamblerEnhancementsSettings.writeUiLanguage(
+                    context, RamblerEnhancementsSettings.UI_LANGUAGE_SYSTEM);
+        }
     }
 
     @Test

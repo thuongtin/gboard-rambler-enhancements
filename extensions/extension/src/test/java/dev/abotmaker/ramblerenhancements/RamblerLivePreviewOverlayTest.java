@@ -245,6 +245,49 @@ public class RamblerLivePreviewOverlayTest {
         assertTrue("moved up " + changes + " times", changes > 3 && changes < 20);
     }
 
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    public void tinyAsrPreviewKeepsNewestTwoLinesWithActiveBadges() throws Exception {
+        android.content.Context ctx = toolbar.getContext();
+        boolean prevCustomInstructions = RamblerDynamicConfig.FEATURE_CUSTOM_INSTRUCTIONS;
+        RamblerDynamicConfig.FEATURE_CUSTOM_INSTRUCTIONS = true;
+        try {
+            RamblerEnhancementsSettings.writeLivePreviewActiveBadges(ctx, true);
+            RamblerCustomInstructionRules.upsertRule(ctx, new RamblerCustomInstructionRules.Rule(
+                    "rule-ta", "Work Tone", "Be concise",
+                    java.util.Collections.singletonList("com.example.mail"), true));
+            RamblerFlagRuntime.onActivePackageChanged(ctx, "com.example.mail");
+
+            RamblerLivePreviewRuntime.resetForTesting();
+            RamblerLivePreviewRuntime.setEnabledOverrideForTesting(Boolean.TRUE);
+            RamblerLivePreviewRuntime.onExtensionSessionStart();
+            long previewId = RamblerLivePreviewRuntime.claimForGemini();
+            assertTrue("Expected claimed preview session", previewId > 0L);
+
+            StringBuilder longVietnamese = new StringBuilder();
+            for (int i = 0; i < 40; i++) {
+                longVietnamese.append("xin chào thế giới ").append(i).append(' ');
+            }
+            longVietnamese.append("cuối-cùng");
+            RamblerLivePreviewRuntime.showFromGemini(previewId, "", longVietnamese.toString());
+            idle(400);
+
+            View pill = (View) field("pillCard");
+            assertTrue("Active badges row should render with TinyASR preview",
+                    pill != null && pill.findViewWithTag(RamblerLivePreviewOverlay.ACTIVE_BADGES_TAG) != null);
+            TextView view = (TextView) field("textView");
+            assertTrue("Newest TinyASR word must remain visible",
+                    view.getText().toString().endsWith("cuối-cùng"));
+            assertTrue("TinyASR preview must stay within 2 measured lines",
+                    view.getLayout().getLineCount() <= 2);
+        } finally {
+            RamblerLivePreviewRuntime.resetForTesting();
+            RamblerFlagRuntime.clearForTesting();
+            RamblerCustomInstructionRules.clearForTesting();
+            RamblerDynamicConfig.FEATURE_CUSTOM_INSTRUCTIONS = prevCustomInstructions;
+        }
+    }
+
     private static void assertNewestWordsStayVisible(String word) throws Exception {
         StringBuilder said = new StringBuilder();
         for (int i = 0; i < 260; i++) {

@@ -52,11 +52,19 @@ final class RamblerGeminiTranscriptSettings {
     }
 
     static boolean writeForDictation(Context context, boolean on) {
-        return writeBoolean(context, PREF_KEY_DICTATION, on);
+        boolean ok = writeBoolean(context, PREF_KEY_DICTATION, on);
+        if (ok && on && RamblerTinyAsrSettings.readForDictation(context)) {
+            RamblerTinyAsrSettings.writeForDictation(context, false);
+        }
+        return ok;
     }
 
     static boolean writeForPreview(Context context, boolean on) {
-        return writeBoolean(context, PREF_KEY_PREVIEW, on);
+        boolean ok = writeBoolean(context, PREF_KEY_PREVIEW, on);
+        if (ok && on && RamblerTinyAsrSettings.readForPreview(context)) {
+            RamblerTinyAsrSettings.writeForPreview(context, false);
+        }
+        return ok;
     }
 
     static boolean writeFallback(Context context, boolean on) {

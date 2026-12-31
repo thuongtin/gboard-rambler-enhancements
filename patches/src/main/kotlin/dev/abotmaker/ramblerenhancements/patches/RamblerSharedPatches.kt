@@ -1513,6 +1513,11 @@ internal val ramblerSharedSettingsResourcePatch = resourcePatch(
         // 2. Write crisp Material vector icons for injected preference rows
         writeRamblerPreferenceDrawables(this)
 
+        // 2b. Bundle Telegram TinyASR native arm64-v8a engine library when Productivity Tools is selected
+        if (RamblerFeature.PRODUCTIVITY_TOOLS in selected) {
+            copyTinyAsrNativeLibraries(this)
+        }
+
         // 3. Add settings strings from settings-text (English + every bundled translation)
         addBundledStrings(this) { it != HOME_ENTRY_TITLE }
 
