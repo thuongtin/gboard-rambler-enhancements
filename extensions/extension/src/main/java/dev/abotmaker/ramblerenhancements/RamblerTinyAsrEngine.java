@@ -22,6 +22,9 @@ final class RamblerTinyAsrEngine {
     static final int MAX_CONTEXT_WORDS = 64;
     private static final int DETECT_AFTER_SAMPLES = 4 * RamblerTinyAsrAudio.TARGET_SAMPLE_RATE;
     private static final int DETECT_BY_SAMPLES = 8 * RamblerTinyAsrAudio.TARGET_SAMPLE_RATE;
+    private static final int DETECT_RETRY_STEP_SAMPLES = RamblerTinyAsrAudio.TARGET_SAMPLE_RATE;
+    private static final int SILENCE_RETAIN_TAIL_SAMPLES =
+            2 * RamblerTinyAsrAudio.TARGET_SAMPLE_RATE;
     private static final float DETECT_CONFIDENCE = 0.8f;
     private static final long IDLE_UNLOAD_MS = 5 * 60_000L;
 
@@ -77,8 +80,75 @@ final class RamblerTinyAsrEngine {
 
         String resolvedLang;
         long handle;
-        float[] heldAudio = new float[0];
-        int heldNextThreshold = DETECT_AFTER_SAMPLES;
+        float[] heldRing;
+        int heldStart;
+        int heldCount;
+        int samplesUntilDetect = DETECT_AFTER_SAMPLES;
+
+        int pendingSampleCountForTesting() {
+            return heldCount;
+        }
+
+        void appendHeld(float[] pcm) {
+            if (pcm == null || pcm.length == 0) {
+                return;
+            }
+            if (heldRing == null) {
+                heldRing = new float[DETECT_BY_SAMPLES];
+            }
+            int cap = heldRing.length;
+            if (pcm.length >= cap) {
+                System.arraycopy(pcm, pcm.length - cap, heldRing, 0, cap);
+                heldStart = 0;
+                heldCount = cap;
+                return;
+            }
+            int writePos = (heldStart + heldCount) % cap;
+            int first = Math.min(pcm.length, cap - writePos);
+            System.arraycopy(pcm, 0, heldRing, writePos, first);
+            int remaining = pcm.length - first;
+            if (remaining > 0) {
+                System.arraycopy(pcm, first, heldRing, 0, remaining);
+            }
+            int nextCount = heldCount + pcm.length;
+            if (nextCount > cap) {
+                int overwritten = nextCount - cap;
+                heldStart = (heldStart + overwritten) % cap;
+                heldCount = cap;
+            } else {
+                heldCount = nextCount;
+            }
+        }
+
+        float[] snapshotHeld() {
+            if (heldRing == null || heldCount == 0) {
+                return new float[0];
+            }
+            float[] out = new float[heldCount];
+            int cap = heldRing.length;
+            int first = Math.min(heldCount, cap - heldStart);
+            System.arraycopy(heldRing, heldStart, out, 0, first);
+            int remaining = heldCount - first;
+            if (remaining > 0) {
+                System.arraycopy(heldRing, 0, out, first, remaining);
+            }
+            return out;
+        }
+
+        void retainHeldTail(int maxSamples) {
+            if (heldRing == null || heldCount <= maxSamples) {
+                return;
+            }
+            int drop = heldCount - maxSamples;
+            heldStart = (heldStart + drop) % heldRing.length;
+            heldCount = maxSamples;
+        }
+
+        void clearHeld() {
+            heldRing = null;
+            heldStart = 0;
+            heldCount = 0;
+        }
         long startedAtMs;
         long totalSamples;
         String lastPreview = "";
@@ -252,8 +322,9 @@ final class RamblerTinyAsrEngine {
             take.totalSamples += pcm16k.length;
             try {
                 if (take.handle == 0L) {
-                    take.heldAudio = concat(take.heldAudio, pcm16k);
-                    if (take.heldAudio.length >= take.heldNextThreshold) {
+                    take.appendHeld(pcm16k);
+                    take.samplesUntilDetect -= pcm16k.length;
+                    if (take.samplesUntilDetect <= 0) {
                         decideLanguage(take, false);
                     }
                 } else {
@@ -280,7 +351,7 @@ final class RamblerTinyAsrEngine {
                 } else if (take.totalSamples == 0L) {
                     outcome = Outcome.fail(RamblerTinyAsrRuntime.Problem.NO_AUDIO, elapsedMs);
                 } else {
-                    if (take.handle == 0L && take.heldAudio.length > 0) {
+                    if (take.handle == 0L && take.heldCount > 0) {
                         decideLanguage(take, true);
                     }
                     if (take.handle == 0L) {
@@ -389,20 +460,43 @@ final class RamblerTinyAsrEngine {
     private static void decideLanguage(Take take, boolean force) {
         String chosen = null;
         if (detectorHandle != 0L && take.candidates.size() > 1) {
-            float[] prob = new float[1];
-            String detected = RamblerTinyAsrNative.backend().detect(
-                    detectorHandle,
-                    take.heldAudio,
-                    take.heldAudio.length,
-                    take.candidates.toArray(new String[0]),
-                    prob);
-            if (!force && (detected == null
-                    || (prob[0] < DETECT_CONFIDENCE && take.heldAudio.length < DETECT_BY_SAMPLES))) {
-                take.heldNextThreshold = take.heldAudio.length + RamblerTinyAsrAudio.TARGET_SAMPLE_RATE;
-                return;
+            float[] window = take.snapshotHeld();
+            if (window.length == 0) {
+                if (!force) {
+                    return;
+                }
+                chosen = take.candidates.get(0);
+            } else {
+                float[] prob = new float[1];
+                String detected = RamblerTinyAsrNative.backend().detect(
+                        detectorHandle,
+                        window,
+                        window.length,
+                        take.candidates.toArray(new String[0]),
+                        prob);
+                if (!force) {
+                    if (detected == null) {
+                        if (window.length >= DETECT_BY_SAMPLES) {
+                            // Leading non-speech reached the window cap: discard already-scanned
+                            // silence while keeping a short tail so newly-starting speech is never
+                            // clipped, then wait until the next full detection window accumulates.
+                            take.retainHeldTail(SILENCE_RETAIN_TAIL_SAMPLES);
+                            take.samplesUntilDetect = Math.max(
+                                    DETECT_RETRY_STEP_SAMPLES,
+                                    DETECT_AFTER_SAMPLES - take.heldCount);
+                        } else {
+                            take.samplesUntilDetect = DETECT_RETRY_STEP_SAMPLES;
+                        }
+                        return;
+                    }
+                    if (prob[0] < DETECT_CONFIDENCE && window.length < DETECT_BY_SAMPLES) {
+                        take.samplesUntilDetect = DETECT_RETRY_STEP_SAMPLES;
+                        return;
+                    }
+                }
+                chosen = detected;
             }
-            chosen = detected;
-        } else if (force || take.candidates.size() == 1) {
+        } else {
             chosen = take.candidates.get(0);
         }
         if (chosen == null) {
@@ -411,9 +505,9 @@ final class RamblerTinyAsrEngine {
             }
             chosen = take.candidates.get(0);
         }
+        float[] buffered = take.snapshotHeld();
         openDictation(take, chosen);
-        float[] buffered = take.heldAudio;
-        take.heldAudio = new float[0];
+        take.clearHeld();
         if (buffered.length > 0) {
             pushAudio(take, buffered);
         }
@@ -427,7 +521,7 @@ final class RamblerTinyAsrEngine {
             }
             take.handle = 0L;
         }
-        take.heldAudio = new float[0];
+        take.clearHeld();
         if (activeTake == take) {
             activeTake = null;
         }
@@ -470,15 +564,5 @@ final class RamblerTinyAsrEngine {
             out[i] = words.get(i);
         }
         return out;
-    }
-
-    private static float[] concat(float[] a, float[] b) {
-        if (a.length == 0) {
-            return b;
-        }
-        float[] combined = new float[a.length + b.length];
-        System.arraycopy(a, 0, combined, 0, a.length);
-        System.arraycopy(b, 0, combined, a.length, b.length);
-        return combined;
     }
 }

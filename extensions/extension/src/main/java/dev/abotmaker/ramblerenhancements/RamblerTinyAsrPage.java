@@ -355,12 +355,23 @@ final class RamblerTinyAsrPage {
                 sub.setTextColor(pal.secondary);
                 row.addView(sub, wrap());
 
-                row.setOnClickListener(v -> handlePackTap(pack, st, render[0]));
+                row.setOnClickListener(v -> handlePackTap(
+                        pack, RamblerTinyAsrModels.statusOf(activity, pack.id), render[0]));
                 LinearLayout.LayoutParams rowLp = wrap();
                 rowLp.bottomMargin = RamblerUiKit.dp(activity, 6);
                 listBox.addView(row, rowLp);
             }
         };
+
+        final RamblerTinyAsrModels.Listener dialogListener = (packId, status) ->
+                activity.runOnUiThread(() -> {
+                    if (dialog.isShowing()
+                            && !activity.isFinishing()
+                            && !activity.isDestroyed()) {
+                        render[0].run();
+                    }
+                });
+        dialog.setOnDismissListener(d -> RamblerTinyAsrModels.removeListener(dialogListener));
 
         search.addTextChangedListener(new TextWatcher() {
             @Override
@@ -377,7 +388,13 @@ final class RamblerTinyAsrPage {
             }
         });
         render[0].run();
-        RamblerUiKit.showM3Dialog(dialog);
+        RamblerTinyAsrModels.addListener(dialogListener);
+        try {
+            RamblerUiKit.showM3Dialog(dialog);
+        } catch (RuntimeException err) {
+            RamblerTinyAsrModels.removeListener(dialogListener);
+            throw err;
+        }
     }
 
     private void showLanguagePicker() {

@@ -101,6 +101,10 @@ public class RamblerTinyAsrRuntimeTest {
         String lastStartedLang;
         String[] lastContextWords;
         String detectedLang = "vi";
+        boolean detectOnlySpeech;
+        int detectCalls;
+        int maxDetectSamples;
+        int pushedSpeechSamples;
         boolean throwOnFinish;
         int pushCalls;
         int finishCalls;
@@ -123,6 +127,11 @@ public class RamblerTinyAsrRuntimeTest {
         @Override
         public String push(long dictation, float[] pcm, int count) {
             pushCalls++;
+            for (int i = 0; i < count; i++) {
+                if (Math.abs(pcm[i]) >= 0.5f) {
+                    pushedSpeechSamples++;
+                }
+            }
             return previewText;
         }
 
@@ -141,6 +150,22 @@ public class RamblerTinyAsrRuntimeTest {
 
         @Override
         public String detect(long detector, float[] pcm, int count, String[] candidates, float[] probOut) {
+            detectCalls++;
+            if (count > maxDetectSamples) {
+                maxDetectSamples = count;
+            }
+            if (detectOnlySpeech) {
+                int speechSamples = 0;
+                for (int i = 0; i < count; i++) {
+                    if (Math.abs(pcm[i]) >= 0.5f) {
+                        speechSamples++;
+                    }
+                }
+                if (speechSamples < RamblerTinyAsrAudio.TARGET_SAMPLE_RATE) {
+                    probOut[0] = 0.0f;
+                    return null;
+                }
+            }
             probOut[0] = 0.95f;
             return detectedLang;
         }
@@ -702,6 +727,196 @@ public class RamblerTinyAsrRuntimeTest {
         } finally {
             ctrl.pause().stop().destroy();
         }
+    }
+
+    @Test
+    public void packBrowserDialogRefreshesOnDownloadCompletionFailureAndCleansUpListener()
+            throws Exception {
+        java.lang.reflect.Field listenersField =
+                RamblerTinyAsrModels.class.getDeclaredField("LISTENERS");
+        listenersField.setAccessible(true);
+        @SuppressWarnings("unchecked")
+        List<RamblerTinyAsrModels.Listener> listeners =
+                (List<RamblerTinyAsrModels.Listener>) listenersField.get(null);
+
+        Deque<Runnable> downloadQueue = new ArrayDeque<>();
+        RamblerTinyAsrModels.resetForTesting(downloadQueue::add, url -> {
+            throw new java.io.IOException("simulated offline failure");
+        });
+        RamblerTinyAsrModels.deleteAll(context);
+
+        Intent intent = new Intent(context, RamblerEnhancementsActivity.class);
+        intent.putExtra(RamblerEnhancementsActivity.EXTRA_SECTION,
+                RamblerEnhancementsActivity.SECTION_TINYASR);
+        ActivityController<RamblerEnhancementsActivity> ctrl =
+                Robolectric.buildActivity(RamblerEnhancementsActivity.class, intent).setup();
+        RamblerEnhancementsActivity page = ctrl.get();
+        try {
+            int baselineListeners = listeners.size();
+            android.view.View browseRow = page.findRegisteredRowForTesting(
+                    RamblerTinyAsrPage.KEY_BROWSE_PACKS);
+            assertNotNull(browseRow);
+            browseRow.performClick();
+
+            android.app.AlertDialog browseDialog =
+                    org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog();
+            assertNotNull(browseDialog);
+            assertTrue(browseDialog.isShowing());
+            assertEquals("Pack browser dialog should register its own model listener",
+                    baselineListeners + 1, listeners.size());
+
+            // Tap Vietnamese pack row inside the dialog -> enters DOWNLOADING state.
+            android.view.View viRow = findRowContainingText(
+                    browseDialog.getWindow().getDecorView(), "Vietnamese (Ti\u1ebfng Vi\u1ec7t)");
+            assertNotNull(viRow);
+            viRow.performClick();
+            Shadows.shadowOf(Looper.getMainLooper()).idle();
+            assertTrue("Row should show Downloading while queued",
+                    collectAllText(browseDialog.getWindow().getDecorView()).contains("Downloading"));
+
+            // Run queued download which fails -> dialog must refresh automatically to Retry/failed.
+            while (!downloadQueue.isEmpty()) {
+                downloadQueue.poll().run();
+            }
+            Shadows.shadowOf(Looper.getMainLooper()).idle();
+            String afterFail = collectAllText(browseDialog.getWindow().getDecorView());
+            assertTrue("Dialog should update to failed state after download failure: " + afterFail,
+                    afterFail.contains("Download failed") && afterFail.contains("[Retry]"));
+
+            // Now simulate installation completing externally while dialog remains open.
+            installFakeModels(RamblerTinyAsrModels.PACK_VIETNAMESE);
+            java.lang.reflect.Field activeStatusField =
+                    RamblerTinyAsrModels.class.getDeclaredField("ACTIVE_STATUS");
+            activeStatusField.setAccessible(true);
+            ((java.util.Map<?, ?>) activeStatusField.get(null))
+                    .remove(RamblerTinyAsrModels.PACK_VIETNAMESE);
+            java.lang.reflect.Method notify = RamblerTinyAsrModels.class.getDeclaredMethod(
+                    "notifyListeners", RamblerTinyAsrModels.PackStatus.class);
+            notify.setAccessible(true);
+            notify.invoke(null, new RamblerTinyAsrModels.PackStatus(
+                    RamblerTinyAsrModels.PACK_VIETNAMESE,
+                    RamblerTinyAsrModels.State.INSTALLED,
+                    100L, 100L, 4096L, RamblerTinyAsrModels.DownloadError.NONE));
+            Shadows.shadowOf(Looper.getMainLooper()).idle();
+
+            String afterInstall = collectAllText(browseDialog.getWindow().getDecorView());
+            assertTrue("Dialog should refresh to Installed: " + afterInstall,
+                    afterInstall.contains("[Installed]"));
+
+            // Tapping the newly installed row must open the delete confirmation dialog, not cancel.
+            android.view.View installedViRow = findRowContainingText(
+                    browseDialog.getWindow().getDecorView(), "Vietnamese (Ti\u1ebfng Vi\u1ec7t)");
+            assertNotNull(installedViRow);
+            installedViRow.performClick();
+            Shadows.shadowOf(Looper.getMainLooper()).idle();
+            android.app.AlertDialog deleteConfirm =
+                    org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog();
+            assertNotNull(deleteConfirm);
+            assertTrue("Tapping installed pack must show delete confirmation dialog",
+                    deleteConfirm != browseDialog && deleteConfirm.isShowing());
+            deleteConfirm.dismiss();
+
+            // Dismissing the pack browser must remove its model listener.
+            browseDialog.dismiss();
+            Shadows.shadowOf(Looper.getMainLooper()).idle();
+            assertEquals("Dismissing pack browser must remove its listener",
+                    baselineListeners, listeners.size());
+        } finally {
+            ctrl.pause().stop().destroy();
+        }
+    }
+
+    @Test
+    public void autoDetectBoundsPendingAudioAndStillDetectsSpeechAfterLongSilence()
+            throws Exception {
+        installFakeModels(RamblerTinyAsrModels.PACK_VIETNAMESE, RamblerTinyAsrModels.PACK_ENGLISH);
+        File lid = RamblerTinyAsrModels.supportFile(context, RamblerTinyAsrModels.LID_MODEL);
+        try (FileOutputStream out = new FileOutputStream(lid)) {
+            out.write(new byte[]{9, 10, 11, 12});
+        }
+
+        nativeBackend.detectOnlySpeech = true;
+        nativeBackend.detectedLang = "vi";
+
+        List<String> candidates = RamblerTinyAsrModels.installedLanguageCodes(context);
+        assertTrue(candidates.size() > 1);
+        RamblerTinyAsrEngine.Take take = new RamblerTinyAsrEngine.Take(
+                context, null, candidates, Collections.emptyList(), false, null, null);
+        RamblerTinyAsrEngine.begin(take);
+        drainEngine();
+
+        // Feed 20 seconds of pure silence in 0.5-second chunks (far past 8s DETECT_BY_SAMPLES).
+        int maxAllowed = 8 * RamblerTinyAsrAudio.TARGET_SAMPLE_RATE;
+        float[] halfSecondSilence = new float[RamblerTinyAsrAudio.TARGET_SAMPLE_RATE / 2];
+        for (int i = 0; i < 40; i++) {
+            RamblerTinyAsrEngine.feed(take, halfSecondSilence);
+            drainEngine();
+            assertTrue("Pending audio must stay bounded at <= 8s (chunk " + i + "), was "
+                            + take.pendingSampleCountForTesting(),
+                    take.pendingSampleCountForTesting() <= maxAllowed);
+            assertTrue("detect() must never rescan > 8s of accumulated silence, got "
+                            + nativeBackend.maxDetectSamples,
+                    nativeBackend.maxDetectSamples <= maxAllowed);
+        }
+        assertEquals("Dictation should not open during pure silence", 0L, take.handle);
+
+        // Now feed 3 seconds of speech (0.75f amplitude) after the 20 seconds of silence.
+        float[] halfSecondSpeech = new float[RamblerTinyAsrAudio.TARGET_SAMPLE_RATE / 2];
+        java.util.Arrays.fill(halfSecondSpeech, 0.75f);
+        int expectedSpeechSamples = 6 * halfSecondSpeech.length;
+        for (int i = 0; i < 6; i++) {
+            RamblerTinyAsrEngine.feed(take, halfSecondSpeech);
+            drainEngine();
+        }
+
+        RamblerTinyAsrEngine.Outcome[] result = new RamblerTinyAsrEngine.Outcome[1];
+        RamblerTinyAsrEngine.finish(take, out -> result[0] = out);
+        drainEngine();
+
+        assertNotNull(result[0]);
+        assertTrue("Speech after long leading silence must transcribe cleanly", result[0].success);
+        assertEquals("vi", result[0].lang);
+        assertEquals("All speech samples after leading silence must reach TinyASR push()",
+                expectedSpeechSamples, nativeBackend.pushedSpeechSamples);
+        assertTrue("No detect() call should exceed 8s window",
+                nativeBackend.maxDetectSamples <= maxAllowed);
+
+        // Also verify a recording that is 100% silence finishes cleanly with bounded memory.
+        nativeBackend.maxDetectSamples = 0;
+        nativeBackend.finalText = "";
+        RamblerTinyAsrEngine.Take silentTake = new RamblerTinyAsrEngine.Take(
+                context, null, candidates, Collections.emptyList(), false, null, null);
+        RamblerTinyAsrEngine.begin(silentTake);
+        drainEngine();
+        for (int i = 0; i < 40; i++) {
+            RamblerTinyAsrEngine.feed(silentTake, halfSecondSilence);
+            drainEngine();
+            assertTrue(silentTake.pendingSampleCountForTesting() <= maxAllowed);
+        }
+        RamblerTinyAsrEngine.Outcome[] silentOutcome = new RamblerTinyAsrEngine.Outcome[1];
+        RamblerTinyAsrEngine.finish(silentTake, out -> silentOutcome[0] = out);
+        drainEngine();
+        assertNotNull(silentOutcome[0]);
+        assertFalse(silentOutcome[0].success);
+        assertEquals(RamblerTinyAsrRuntime.Problem.EMPTY, silentOutcome[0].problem);
+        assertEquals(0, silentTake.pendingSampleCountForTesting());
+        assertTrue(nativeBackend.maxDetectSamples <= maxAllowed);
+    }
+
+    private static android.view.View findRowContainingText(android.view.View view, String needle) {
+        if (view instanceof android.view.ViewGroup) {
+            android.view.ViewGroup group = (android.view.ViewGroup) view;
+            if (group.hasOnClickListeners() && collectAllText(group).contains(needle)) {
+                return group;
+            }
+            for (int i = 0; i < group.getChildCount(); i++) {
+                android.view.View found = findRowContainingText(group.getChildAt(i), needle);
+                if (found != null) {
+                    return found;
+                }
+            }
+        }
+        return null;
     }
 
     private static android.widget.EditText findFirstEditText(android.view.View view) {
