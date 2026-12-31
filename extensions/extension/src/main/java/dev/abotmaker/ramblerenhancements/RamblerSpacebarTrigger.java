@@ -132,6 +132,11 @@ public final class RamblerSpacebarTrigger {
                 || "RETRYING".equals(state);
     }
 
+    /** True while a Spacebar hold-to-talk gesture still owns the current touch. */
+    static boolean isHoldReleasePending() {
+        return pendingHoldRelease;
+    }
+
     static boolean abortActiveAgentic() {
         Object agentic = activeAgenticOrNull();
         return agentic != null && invokeAbortOrStop(agentic);

@@ -11,6 +11,7 @@ import android.content.Intent;
 import android.os.Looper;
 import android.text.InputType;
 import android.view.inputmethod.EditorInfo;
+import android.widget.FrameLayout;
 import android.widget.TextView;
 
 import org.junit.After;
@@ -315,6 +316,24 @@ public class RamblerTinyAsrRuntimeTest {
         assertEquals("vi", RamblerTinyAsrSettings.readLanguage(context));
         assertFalse(RamblerTinyAsrSettings.readRemoveFillers(context));
         assertFalse(RamblerTinyAsrSettings.readUseVocabulary(context));
+    }
+
+    @Test
+    public void backspaceScrubberYieldsWhileTinyAsrRecordsOrTranscribes() {
+        RamblerBackspaceScrubber.setOverridesForTesting(null, editor);
+        try {
+            assertTrue(RamblerBackspaceScrubber.isAllowedNow(new FrameLayout(context)));
+            startTalking();
+            assertFalse(RamblerBackspaceScrubber.isAllowedNow(new FrameLayout(context)));
+            say(OggSamples.page(960, new byte[]{10, 20, 30, 40}));
+            RamblerLivePreviewRuntime.onS3AudioStreamEnd(mic);
+            assertFalse(RamblerBackspaceScrubber.isAllowedNow(new FrameLayout(context)));
+            drainEngine();
+            googleHeard("xin chao");
+            assertTrue(RamblerBackspaceScrubber.isAllowedNow(new FrameLayout(context)));
+        } finally {
+            RamblerBackspaceScrubber.resetForTesting();
+        }
     }
 
     @Test

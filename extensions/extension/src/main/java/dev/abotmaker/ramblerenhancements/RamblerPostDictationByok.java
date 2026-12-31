@@ -472,6 +472,7 @@ public final class RamblerPostDictationByok {
     }
 
     public static void onImeFinishInputView() {
+        RamblerBackspaceScrubber.cancel();
         GENERATION.incrementAndGet();
         clearActiveSession();
     }

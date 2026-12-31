@@ -219,6 +219,14 @@ public final class RamblerTinyAsrRuntime {
         keyboardTagOverrideForTest = tag;
     }
 
+    /** True while a TinyASR session is recording or a dictation still waits for its transcript. */
+    static boolean isCapturing() {
+        synchronized (LOCK) {
+            return held != null || (current != null
+                    && (current.has(JobState.RECORDING) || current.isWaiting()));
+        }
+    }
+
     /** True when TinyASR owns either voice typing or live preview. */
     static boolean isActiveForDictation(Context context) {
         return context != null

@@ -673,6 +673,25 @@ final class RamblerSettingsCatalog {
             String sec = RamblerEnhancementsActivity.SECTION_PRODUCTIVITY;
             String secLabel = RamblerText.get(context, R.string.rambler_section_productivity);
             items.add(new SettingSearchItem(
+                    "backspace_scrubber", null, sec, secLabel,
+                    RamblerText.get(context, R.string.rambler_prod_scrubber_title),
+                    RamblerText.get(context, R.string.rambler_cat_scrubber_summary),
+                    "backspace scrubber delete swipe hold drag undo gesture "
+                            + "удалить видалити стереть 刪除",
+                    RamblerUiKit.IconType.PRODUCTIVITY));
+            items.add(new SettingSearchItem(
+                    "backspace_scrubber_trigger", "backspace_scrubber", sec, secLabel,
+                    RamblerText.get(context, R.string.rambler_prod_scrubber_trigger_title),
+                    RamblerText.get(context, R.string.rambler_prod_scrubber_trigger_summary),
+                    "backspace scrubber hold swipe left trigger",
+                    RamblerUiKit.IconType.PRODUCTIVITY));
+            items.add(new SettingSearchItem(
+                    "backspace_scrubber_unit", "backspace_scrubber", sec, secLabel,
+                    RamblerText.get(context, R.string.rambler_prod_scrubber_unit_title),
+                    RamblerText.get(context, R.string.rambler_prod_scrubber_unit_summary),
+                    "backspace scrubber character word step unit",
+                    RamblerUiKit.IconType.PRODUCTIVITY));
+            items.add(new SettingSearchItem(
                     "voice_send", null, sec, secLabel,
                     RamblerText.get(context, R.string.rambler_prod_voice_send_title),
                     RamblerText.get(context, R.string.rambler_cat_voice_send_summary),

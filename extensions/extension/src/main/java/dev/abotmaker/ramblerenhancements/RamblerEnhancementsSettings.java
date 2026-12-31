@@ -197,11 +197,22 @@ public final class RamblerEnhancementsSettings {
     public static final boolean DEFAULT_TOOLBAR_BUTTON_ENABLED = true;
     public static final boolean DEFAULT_SPACEBAR_LONG_PRESS_RAMBLER = true;
     public static final String SPACEBAR_MODE_HYBRID = "hybrid";
+    public static final String PREF_KEY_BACKSPACE_SCRUBBER_ENABLED =
+            "pref_rambler_backspace_scrubber_enabled";
+    public static final String PREF_KEY_BACKSPACE_SCRUBBER_TRIGGER =
+            "pref_rambler_backspace_scrubber_trigger";
+    public static final String PREF_KEY_BACKSPACE_SCRUBBER_UNIT =
+            "pref_rambler_backspace_scrubber_unit";
+    public static final String BACKSPACE_SCRUBBER_TRIGGER_HOLD = "hold";
+    public static final String BACKSPACE_SCRUBBER_TRIGGER_SWIPE = "swipe";
+    public static final String BACKSPACE_SCRUBBER_UNIT_CHARACTER = "character";
+    public static final String BACKSPACE_SCRUBBER_UNIT_WORD = "word";
     public static final String SPACEBAR_MODE_HOLD = "hold";
     public static final String SPACEBAR_MODE_TOGGLE = "toggle";
     public static final String DEFAULT_SPACEBAR_LONG_PRESS_MODE = SPACEBAR_MODE_HYBRID;
     public static final boolean DEFAULT_SPACEBAR_GESTURES_ENABLED = true;
     public static final boolean DEFAULT_PAUSE_RESUME_ENABLED = true;
+    public static final boolean DEFAULT_BACKSPACE_SCRUBBER_ENABLED = false;
     public static final boolean DEFAULT_VOICE_TRANSLATE_ENABLED = false;
     public static final String DEFAULT_VOICE_TRANSLATE_DEFAULT_LANG = "";
     public static final boolean DEFAULT_BYOK_APPLY_APP_RULES = true;
@@ -687,6 +698,39 @@ public final class RamblerEnhancementsSettings {
                 DEFAULT_SPACEBAR_GESTURES_ENABLED);
     }
 
+    public static boolean readBackspaceScrubberEnabled(Context context) {
+        return readDedicatedBoolean(
+                context,
+                PREF_KEY_BACKSPACE_SCRUBBER_ENABLED,
+                DEFAULT_BACKSPACE_SCRUBBER_ENABLED);
+    }
+
+    public static String normalizeBackspaceScrubberTrigger(String trigger) {
+        return BACKSPACE_SCRUBBER_TRIGGER_SWIPE.equals(trigger)
+                ? BACKSPACE_SCRUBBER_TRIGGER_SWIPE
+                : BACKSPACE_SCRUBBER_TRIGGER_HOLD;
+    }
+
+    public static String readBackspaceScrubberTrigger(Context context) {
+        return normalizeBackspaceScrubberTrigger(readDedicatedString(
+                context,
+                PREF_KEY_BACKSPACE_SCRUBBER_TRIGGER,
+                BACKSPACE_SCRUBBER_TRIGGER_HOLD));
+    }
+
+    public static String normalizeBackspaceScrubberUnit(String unit) {
+        return BACKSPACE_SCRUBBER_UNIT_WORD.equals(unit)
+                ? BACKSPACE_SCRUBBER_UNIT_WORD
+                : BACKSPACE_SCRUBBER_UNIT_CHARACTER;
+    }
+
+    public static String readBackspaceScrubberUnit(Context context) {
+        return normalizeBackspaceScrubberUnit(readDedicatedString(
+                context,
+                PREF_KEY_BACKSPACE_SCRUBBER_UNIT,
+                BACKSPACE_SCRUBBER_UNIT_CHARACTER));
+    }
+
     public static boolean readPauseResumeEnabled(Context context) {
         return readDedicatedBoolean(
                 context,
@@ -1139,6 +1183,24 @@ public final class RamblerEnhancementsSettings {
 
     public static boolean writeSpacebarGesturesEnabled(Context context, boolean enabled) {
         return writeDedicatedBoolean(context, PREF_KEY_SPACEBAR_GESTURES_ENABLED, enabled);
+    }
+
+    public static boolean writeBackspaceScrubberEnabled(Context context, boolean enabled) {
+        return writeDedicatedBoolean(context, PREF_KEY_BACKSPACE_SCRUBBER_ENABLED, enabled);
+    }
+
+    public static boolean writeBackspaceScrubberTrigger(Context context, String trigger) {
+        return writeDedicatedString(
+                context,
+                PREF_KEY_BACKSPACE_SCRUBBER_TRIGGER,
+                normalizeBackspaceScrubberTrigger(trigger));
+    }
+
+    public static boolean writeBackspaceScrubberUnit(Context context, String unit) {
+        return writeDedicatedString(
+                context,
+                PREF_KEY_BACKSPACE_SCRUBBER_UNIT,
+                normalizeBackspaceScrubberUnit(unit));
     }
 
     public static boolean writePauseResumeEnabled(Context context, boolean enabled) {

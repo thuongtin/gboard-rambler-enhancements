@@ -73,6 +73,8 @@ internal const val TOOLBAR_ACCESS_POINT_TYPE =
     "Ldev/abotmaker/ramblerenhancements/RamblerToolbarAccessPoint;"
 internal const val SPACEBAR_TRIGGER_TYPE =
     "Ldev/abotmaker/ramblerenhancements/RamblerSpacebarTrigger;"
+internal const val BACKSPACE_SCRUBBER_TYPE =
+    "Ldev/abotmaker/ramblerenhancements/RamblerBackspaceScrubber;"
 internal const val LEARNED_FIXES_TRACKER_TYPE =
     "Ldev/abotmaker/ramblerenhancements/RamblerLearnedFixesTracker;"
 internal const val PATCHES_HOST_BRIDGE_TYPE =
@@ -1075,6 +1077,17 @@ internal fun installSpacebarTriggerHooks(
             move-result v0
             return v0
             """.trimIndent(),
+        )
+        // Runs after the Spacebar branch and right before stock. It gates itself on Productivity Tools.
+        touchWrapper.addInstructionsWithLabels(
+            0,
+            """
+            invoke-static {p0, p1}, $BACKSPACE_SCRUBBER_TYPE->onKeyboardTouchEvent(Landroid/view/ViewGroup;Landroid/view/MotionEvent;)Z
+            move-result v0
+            if-eqz v0, :stock_scrubber
+            return v0
+            """.trimIndent(),
+            ExternalLabel("stock_scrubber", touchWrapper.implementation!!.instructions.first()),
         )
         touchWrapper.addInstructionsWithLabels(
             0,

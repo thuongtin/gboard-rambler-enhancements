@@ -1436,4 +1436,16 @@
     <string name="rambler_pause_peek_summary">Показувати останні сказані слова (або кількість слів, якщо увімкнено попередній перегляд) на панелі паузи.</string>
     <string name="rambler_pause_peek_sample_status">Пауза · 00:24</string>
     <string name="rambler_pause_peek_sample_tail">…додамо резервний варіант до п\'ятниці</string>
+    <string name="rambler_prod_sec_gestures">Жести</string>
+    <string name="rambler_prod_scrubber_title">Прокручування Backspace</string>
+    <string name="rambler_prod_scrubber_summary">Утримуйте Backspace, тягніть ліворуч, щоб виділити текст, і праворуч, щоб зняти виділення. Текст видаляється, лише коли ви відпускаєте палець.</string>
+    <string name="rambler_cat_scrubber_summary">Тягніть від Backspace, щоб виділити й видалити текст</string>
+    <string name="rambler_prod_scrubber_trigger_title">Активація</string>
+    <string name="rambler_prod_scrubber_trigger_summary">Свайп зберігає звичайний повтор видалення Gboard під час утримання.</string>
+    <string name="rambler_prod_scrubber_trigger_hold">Утримання</string>
+    <string name="rambler_prod_scrubber_trigger_swipe">Свайп ліворуч</string>
+    <string name="rambler_prod_scrubber_unit_title">Крок</string>
+    <string name="rambler_prod_scrubber_unit_summary">Скільки тексту виділяє одна поділка лінійки.</string>
+    <string name="rambler_prod_scrubber_unit_character">Символ</string>
+    <string name="rambler_prod_scrubber_unit_word">Слово</string>
 </resources>

@@ -111,6 +111,18 @@
     <string name="rambler_hub_search_ai_header">由 %1$s 找到</string>
     <string name="rambler_hub_search_ai_empty">%1$s 找不到相符的設定。</string>
     <string name="rambler_hub_search_ai_privacy">只會傳送設定名稱，絕不包含你的文字或資料</string>
+    <string name="rambler_prod_sec_gestures">手勢</string>
+    <string name="rambler_prod_scrubber_title">退格鍵滑尺</string>
+    <string name="rambler_prod_scrubber_summary">按住退格鍵，向左拖曳選取文字，向右拖回取消選取。放開手指才會刪除文字。</string>
+    <string name="rambler_cat_scrubber_summary">從退格鍵拖曳以選取並刪除文字</string>
+    <string name="rambler_prod_scrubber_trigger_title">啟動方式</string>
+    <string name="rambler_prod_scrubber_trigger_summary">滑動模式保留 Gboard 原本的長按連續刪除。</string>
+    <string name="rambler_prod_scrubber_trigger_hold">長按</string>
+    <string name="rambler_prod_scrubber_trigger_swipe">向左滑動</string>
+    <string name="rambler_prod_scrubber_unit_title">步進單位</string>
+    <string name="rambler_prod_scrubber_unit_summary">滑尺每一格選取的文字量。</string>
+    <string name="rambler_prod_scrubber_unit_character">字元</string>
+    <string name="rambler_prod_scrubber_unit_word">單字</string>
     <!-- Telegram TinyASR -->
     <string name="rambler_section_tinyasr">Telegram TinyASR</string>
     <string name="rambler_hub_tinyasr_summary">由 Telegram TinyASR 提供支援的裝置端離線語音辨識。</string>
