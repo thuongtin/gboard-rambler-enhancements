@@ -291,6 +291,64 @@ public class RamblerBackspaceScrubberTest {
         assertEquals(0, editor.commitCalls);
     }
 
+    /** An editor that can't answer getSelectedText, leaving only its extracted text. */
+    private class NoSelectedTextEditor extends Editor {
+        boolean omitExtractedText;
+
+        NoSelectedTextEditor() {
+            super(keyboard);
+            type("hello world");
+            RamblerBackspaceScrubber.setOverridesForTesting(this, info);
+        }
+
+        @Override
+        public CharSequence getSelectedText(int flags) {
+            return null;
+        }
+
+        @Override
+        public ExtractedText getExtractedText(ExtractedTextRequest request, int flags) {
+            ExtractedText out = super.getExtractedText(request, flags);
+            if (omitExtractedText) {
+                out.text = null;
+            }
+            return out;
+        }
+    }
+
+    @Test
+    public void unreadableSelectionWithChangedExtractedTextIsNotDeleted() {
+        NoSelectedTextEditor other = new NoSelectedTextEditor();
+        start();
+        move(BACKSPACE_X - DETENT * 3 - 1);
+        other.text.replace(8, 11, "XYZ");
+        other.setSelection(8, 11);
+        up(BACKSPACE_X - DETENT * 3 - 1);
+        assertEquals("hello woXYZ", other.text.toString());
+        assertEquals(0, other.commitCalls);
+    }
+
+    @Test
+    public void unreadableSelectionWithoutExtractedTextIsNotDeleted() {
+        NoSelectedTextEditor other = new NoSelectedTextEditor();
+        start();
+        move(BACKSPACE_X - DETENT * 3 - 1);
+        other.omitExtractedText = true;
+        up(BACKSPACE_X - DETENT * 3 - 1);
+        assertEquals("hello world", other.text.toString());
+        assertEquals(0, other.commitCalls);
+    }
+
+    @Test
+    public void unreadableSelectionIsVerifiedFromExtractedText() {
+        NoSelectedTextEditor other = new NoSelectedTextEditor();
+        start();
+        move(BACKSPACE_X - DETENT * 3 - 1);
+        up(BACKSPACE_X - DETENT * 3 - 1);
+        assertEquals("hello wo", other.text.toString());
+        assertEquals(1, other.commitCalls);
+    }
+
     @Test
     public void flagRunCutByTheContextWindowStillStepsWholeFlags() {
         String flag = "\uD83C\uDDFA\uD83C\uDDF8";

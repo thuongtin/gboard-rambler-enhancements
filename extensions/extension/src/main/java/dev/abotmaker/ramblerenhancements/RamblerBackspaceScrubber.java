@@ -468,18 +468,29 @@ public final class RamblerBackspaceScrubber {
         }
     }
 
+    /** True only when the selection is provably the marked text at its marked position. */
     private static boolean selectionMatches(Session s, int length) {
+        String expected = s.before.substring(s.before.length() - length);
         CharSequence selected = s.ic.getSelectedText(0);
-        if (selected != null
-                && !s.before.substring(s.before.length() - length).contentEquals(selected)) {
+        if (selected != null && !expected.contentEquals(selected)) {
             return false;
         }
         // The same text can occur elsewhere, so the position has to match too.
         ExtractedText now = s.ic.getExtractedText(new ExtractedTextRequest(), 0);
-        return now != null
-                && now.startOffset >= 0
-                && now.startOffset + now.selectionStart == s.anchor - length
-                && now.startOffset + now.selectionEnd == s.anchor;
+        if (now == null
+                || now.startOffset < 0
+                || now.startOffset + now.selectionStart != s.anchor - length
+                || now.startOffset + now.selectionEnd != s.anchor) {
+            return false;
+        }
+        if (selected != null) {
+            return true;
+        }
+        return now.text != null
+                && now.selectionStart >= 0
+                && now.selectionEnd <= now.text.length()
+                && expected.contentEquals(
+                        now.text.subSequence(now.selectionStart, now.selectionEnd));
     }
 
     private static void restoreSelection(Session s) {
