@@ -15,6 +15,8 @@ import android.widget.TextView;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
+import java.util.WeakHashMap;
 
 /** Settings page for on-device Telegram TinyASR speech recognition and model management. */
 final class RamblerTinyAsrPage {
@@ -32,10 +34,35 @@ final class RamblerTinyAsrPage {
     static final String KEY_FALLBACK = "tinyasr_fallback";
     static final String KEY_WAIT = "tinyasr_wait";
 
+    private static final Map<RamblerEnhancementsActivity, RamblerTinyAsrModels.Listener>
+            ACTIVE_LISTENERS = new WeakHashMap<>();
+
     private final RamblerEnhancementsActivity activity;
 
     RamblerTinyAsrPage(RamblerEnhancementsActivity activity) {
         this.activity = activity;
+    }
+
+    private static void replaceListener(
+            RamblerEnhancementsActivity activity, RamblerTinyAsrModels.Listener next) {
+        RamblerTinyAsrModels.Listener previous;
+        synchronized (ACTIVE_LISTENERS) {
+            previous = ACTIVE_LISTENERS.put(activity, next);
+        }
+        if (previous != null) {
+            RamblerTinyAsrModels.removeListener(previous);
+        }
+        RamblerTinyAsrModels.addListener(next);
+    }
+
+    private static void removeListenerIfCurrent(
+            RamblerEnhancementsActivity activity, RamblerTinyAsrModels.Listener listener) {
+        synchronized (ACTIVE_LISTENERS) {
+            if (ACTIVE_LISTENERS.get(activity) == listener) {
+                ACTIVE_LISTENERS.remove(activity);
+            }
+        }
+        RamblerTinyAsrModels.removeListener(listener);
     }
 
     static String hubBadge(RamblerEnhancementsActivity activity) {
@@ -50,27 +77,30 @@ final class RamblerTinyAsrPage {
     }
 
     void build(LinearLayout page) {
-        RamblerTinyAsrModels.cleanupStalePartials(activity);
+        if (!RamblerTinyAsrModels.hasActiveDownloads()) {
+            RamblerTinyAsrModels.cleanupStalePartials(activity);
+        }
         boolean previewOn = RamblerEnhancementsSettings.readLivePreviewEnabled(activity);
         boolean nativeOk = RamblerTinyAsrNative.isAvailable();
 
-        // Live listener updates the page while downloads progress and cleans up on detach.
+        // Replace any previous listener for this activity before adding the new one, and bind
+        // detach cleanup to a child view that actually detaches on rebuild and activity destroy.
         final RamblerTinyAsrModels.Listener listener = (packId, status) ->
                 activity.runOnUiThread(activity::refreshUiPreservingScroll);
-        RamblerTinyAsrModels.addListener(listener);
-        page.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
+        replaceListener(activity, listener);
+
+        // 1. Primary toggles
+        LinearLayout use = RamblerUiKit.createCardGroup(activity, false);
+        use.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
             @Override
             public void onViewAttachedToWindow(View v) {
             }
 
             @Override
             public void onViewDetachedFromWindow(View v) {
-                RamblerTinyAsrModels.removeListener(listener);
+                removeListenerIfCurrent(activity, listener);
             }
         });
-
-        // 1. Primary toggles
-        LinearLayout use = RamblerUiKit.createCardGroup(activity, false);
         if (RamblerDynamicConfig.FEATURE_PRODUCTIVITY_TOOLS) {
             activity.addGroupToggleRow(
                     use, KEY_DICTATION,
@@ -361,7 +391,12 @@ final class RamblerTinyAsrPage {
                         labels.toArray(new String[0]),
                         checked,
                         (dialog, which) -> {
-                            RamblerTinyAsrSettings.writeLanguage(activity, values.get(which));
+                            String chosen = values.get(which);
+                            RamblerTinyAsrSettings.writeLanguage(activity, chosen);
+                            if (RamblerTinyAsrSettings.LANG_AUTO.equals(chosen)
+                                    || RamblerTinyAsrSettings.LANG_KEYBOARD.equals(chosen)) {
+                                RamblerTinyAsrModels.ensureLanguageDetectorAsync(activity);
+                            }
                             dialog.dismiss();
                             activity.refreshUiPreservingScroll();
                         })

@@ -463,6 +463,180 @@ public class RamblerTinyAsrRuntimeTest {
         RamblerEnhancementsTest.setAllFeatureFlagsForUiTest(false);
     }
 
+    @Test
+    public void pageRebuildsDoNotLeakModelListeners() throws Exception {
+        // Finding 2 regression: rebuilding TinyASR page repeatedly must replace/detach old listener.
+        RamblerEnhancementsTest.setAllFeatureFlagsForUiTest(true);
+        RamblerDynamicConfig.FEATURE_LIVE_PREVIEW = true;
+        java.lang.reflect.Field listenersField =
+                RamblerTinyAsrModels.class.getDeclaredField("LISTENERS");
+        listenersField.setAccessible(true);
+        @SuppressWarnings("unchecked")
+        List<RamblerTinyAsrModels.Listener> listeners =
+                (List<RamblerTinyAsrModels.Listener>) listenersField.get(null);
+        listeners.clear();
+
+        Intent intent = new Intent(context, RamblerEnhancementsActivity.class);
+        intent.putExtra(
+                RamblerEnhancementsActivity.EXTRA_SECTION,
+                RamblerEnhancementsActivity.SECTION_TINYASR);
+        ActivityController<RamblerEnhancementsActivity> controller =
+                Robolectric.buildActivity(RamblerEnhancementsActivity.class, intent).setup();
+        RamblerEnhancementsActivity activity = controller.get();
+        try {
+            assertEquals("Initial build should register exactly 1 listener", 1, listeners.size());
+            for (int i = 0; i < 5; i++) {
+                activity.refreshUiPreservingScroll();
+            }
+            assertEquals(
+                    "Repeated page rebuilds must not accumulate listeners",
+                    1, listeners.size());
+        } finally {
+            controller.pause().stop().destroy();
+            RamblerEnhancementsTest.setAllFeatureFlagsForUiTest(false);
+        }
+        assertEquals("Destroying the page must unregister its listener", 0, listeners.size());
+    }
+
+    @Test
+    public void mixedBackendsKeepGeminiDictationWithTinyAsrPreviewAndViceVersa() {
+        // Finding 3 regression: enabling TinyASR preview + Gemini dictation (or vice versa)
+        // must let each backend handle its own independently selected output mode.
+        RamblerLivePreviewRuntime.setEnabledOverrideForTesting(Boolean.TRUE);
+        RamblerWritingToolsByokClient.writeProviderApiKeys(context,
+                Collections.singletonMap(RamblerWritingToolsByokClient.PRESET_ID_GEMINI, "test-key"));
+        RamblerGeminiTranscribeClient.setTransportForTesting((url, key, request, timeout) ->
+                new RamblerWritingToolsByokClient.HttpResponse(
+                        200,
+                        "{\"candidates\":[{\"content\":{\"parts\":[{\"text\":\"Gemini final words.\"}]}}]}"));
+
+        // Case A: Gemini dictation + TinyASR preview
+        RamblerTinyAsrSettings.writeForDictation(context, false);
+        RamblerGeminiTranscriptSettings.writeForDictation(context, true);
+        RamblerTinyAsrSettings.writeForPreview(context, true);
+        nativeBackend.previewText = "TinyASR live";
+
+        startTalking();
+        say(OggSamples.page(960, new byte[]{10, 20, 30, 40}));
+        drainEngine();
+        assertEquals("|TinyASR live", overlay.shown);
+        RamblerLivePreviewRuntime.onS3AudioStreamEnd(mic);
+        assertFalse(googleHeard("Google heard something."));
+        assertEquals("Gemini final words.", keyboard.inserted);
+
+        // Case B: TinyASR dictation + Gemini preview
+        RamblerTinyAsrRuntime.resetForTesting();
+        RamblerLivePreviewRuntime.resetForTesting();
+        RamblerLivePreviewRuntime.setOverlaySinkForTesting(overlay);
+        RamblerLivePreviewRuntime.setEnabledOverrideForTesting(Boolean.TRUE);
+        keyboard.insertions = 0;
+        keyboard.inserted = null;
+        overlay.shown = "";
+        RamblerTinyAsrSettings.writeForDictation(context, true);
+        RamblerGeminiTranscriptSettings.writeForPreview(context, true);
+        nativeBackend.finalText = "TinyASR final words.";
+
+        startTalking();
+        say(OggSamples.page(48_000, new byte[]{10, 20, 30, 40}));
+        Shadows.shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(2_600));
+        say(OggSamples.page(96_000, new byte[]{50, 60, 70, 80}));
+        Shadows.shadowOf(Looper.getMainLooper()).idle();
+        assertEquals("|Gemini final words.", overlay.shown);
+        RamblerLivePreviewRuntime.onS3AudioStreamEnd(mic);
+        assertTrue(googleHeard("Google heard something."));
+        drainEngine();
+        assertEquals("TinyASR final words.", keyboard.inserted);
+        RamblerGeminiTranscribeClient.setTransportForTesting(null);
+    }
+
+    @Test
+    public void previewOwnershipReturnsToGoogleWhenTinyAsrFails() {
+        // Finding 4 regression: if TinyASR preview fails (native missing or decoder error),
+        // it must release preview ownership back to Google respecting fallback setting.
+        RamblerLivePreviewRuntime.setEnabledOverrideForTesting(Boolean.TRUE);
+        RamblerTinyAsrSettings.writeForDictation(context, false);
+        RamblerTinyAsrSettings.writeForPreview(context, true);
+        RamblerTinyAsrSettings.writeFallback(context, true);
+
+        final RamblerLivePreviewRuntime.StreamCallback[] googleStream =
+                new RamblerLivePreviewRuntime.StreamCallback[1];
+        RamblerLivePreviewRuntime.S3Host capturingMic = new RamblerLivePreviewRuntime.S3Host() {
+            @Override public Context ramblerLivePreviewS3Context() { return context; }
+            @Override public boolean ramblerLivePreviewIsJetson() { return true; }
+            @Override public Object ramblerLivePreviewOpenStream(
+                    int channels, Object kpp, RamblerLivePreviewRuntime.StreamCallback callback) {
+                googleStream[0] = callback;
+                return new Object();
+            }
+            @Override public void ramblerLivePreviewSendAudio(Object stream, Object packet) { }
+            @Override public void ramblerLivePreviewFinishStream(Object stream) { }
+            @Override public void ramblerLivePreviewMutateHeader(Object mutator, Object builder) { }
+            @Override public String ramblerLivePreviewExtractText(Object spans) { return null; }
+        };
+
+        nativeBackend.available = false;
+        RamblerLivePreviewRuntime.onS3RememberKpp(capturingMic, new Object());
+        RamblerLivePreviewRuntime.onS3AudioStreamStart(capturingMic, 1);
+        RamblerGeminiTranscript.onDictationStarted();
+        RamblerLivePreviewRuntime.onExtensionSessionStart();
+        // First packet arrives before engine worker executes begin(), claiming preview ownership.
+        RamblerLivePreviewRuntime.onS3AudioPacket(
+                capturingMic, OggSamples.audioPacket(RamblerTinyAsrAudioTest.validOggHeaders(1, 312)));
+        // Google buffers partial words while TinyASR holds preview ownership.
+        assertNotNull(googleStream[0]);
+        googleStream[0].onPartial("Google fallback preview");
+        Shadows.shadowOf(Looper.getMainLooper()).idle();
+        // Now engine worker runs begin(), sees native unavailable, and must return preview to Google.
+        drainEngine();
+
+        assertEquals(
+                "Google's buffered preview words must reappear when TinyASR preview fails with fallback ON",
+                "|Google fallback preview", overlay.shown);
+
+        // Case B: fallback OFF keeps Google's buffered preview hidden on failure.
+        RamblerTinyAsrRuntime.resetForTesting();
+        RamblerLivePreviewRuntime.resetForTesting();
+        RamblerLivePreviewRuntime.setOverlaySinkForTesting(overlay);
+        RamblerLivePreviewRuntime.setEnabledOverrideForTesting(Boolean.TRUE);
+        overlay.shown = "";
+        RamblerTinyAsrSettings.writeFallback(context, false);
+
+        RamblerLivePreviewRuntime.onS3RememberKpp(capturingMic, new Object());
+        RamblerLivePreviewRuntime.onS3AudioStreamStart(capturingMic, 1);
+        RamblerGeminiTranscript.onDictationStarted();
+        RamblerLivePreviewRuntime.onExtensionSessionStart();
+        RamblerLivePreviewRuntime.onS3AudioPacket(
+                capturingMic, OggSamples.audioPacket(RamblerTinyAsrAudioTest.validOggHeaders(1, 312)));
+        googleStream[0].onPartial("Should stay hidden");
+        Shadows.shadowOf(Looper.getMainLooper()).idle();
+        drainEngine();
+        assertEquals("", overlay.shown);
+
+        // Case C: decoder IOException mid-stream with fallback ON also restores Google's preview.
+        RamblerTinyAsrRuntime.resetForTesting();
+        RamblerLivePreviewRuntime.resetForTesting();
+        RamblerLivePreviewRuntime.setOverlaySinkForTesting(overlay);
+        RamblerLivePreviewRuntime.setEnabledOverrideForTesting(Boolean.TRUE);
+        overlay.shown = "";
+        nativeBackend.available = true;
+        RamblerTinyAsrSettings.writeFallback(context, true);
+        RamblerTinyAsrAudio.setDecoderFactoryForTesting(header -> {
+            throw new java.io.IOException("codec open failed");
+        });
+
+        RamblerLivePreviewRuntime.onS3RememberKpp(capturingMic, new Object());
+        RamblerLivePreviewRuntime.onS3AudioStreamStart(capturingMic, 1);
+        RamblerGeminiTranscript.onDictationStarted();
+        RamblerLivePreviewRuntime.onExtensionSessionStart();
+        RamblerLivePreviewRuntime.onS3AudioPacket(
+                capturingMic, OggSamples.audioPacket(RamblerTinyAsrAudioTest.validOggHeaders(1, 312)));
+        googleStream[0].onPartial("Google after decoder error");
+        RamblerLivePreviewRuntime.onS3AudioPacket(
+                capturingMic, OggSamples.audioPacket(OggSamples.page(960, new byte[]{1, 2, 3})));
+        Shadows.shadowOf(Looper.getMainLooper()).idle();
+        assertEquals("|Google after decoder error", overlay.shown);
+    }
+
     private static String collectAllText(android.view.View view) {
         StringBuilder sb = new StringBuilder();
         if (view instanceof TextView) {

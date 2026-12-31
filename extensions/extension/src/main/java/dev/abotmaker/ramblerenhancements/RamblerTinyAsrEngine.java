@@ -29,6 +29,10 @@ final class RamblerTinyAsrEngine {
         void onPreview(String text);
     }
 
+    interface ErrorCallback {
+        void onError(RamblerTinyAsrRuntime.Problem problem);
+    }
+
     interface DoneCallback {
         void onDone(Outcome outcome);
     }
@@ -69,6 +73,7 @@ final class RamblerTinyAsrEngine {
         final String[] contextWords;
         final boolean livePreview;
         final PreviewCallback previewCallback;
+        final ErrorCallback errorCallback;
 
         String resolvedLang;
         long handle;
@@ -86,14 +91,29 @@ final class RamblerTinyAsrEngine {
                 List<String> candidates,
                 List<String> contextWords,
                 boolean livePreview,
-                PreviewCallback previewCallback) {
+                PreviewCallback previewCallback,
+                ErrorCallback errorCallback) {
             this.context = context;
             this.explicitLang = explicitLang;
             this.candidates = candidates;
             this.contextWords = trimContextWords(contextWords);
             this.livePreview = livePreview;
             this.previewCallback = previewCallback;
+            this.errorCallback = errorCallback;
             this.startedAtMs = SystemClock.elapsedRealtime();
+        }
+
+        void fail(RamblerTinyAsrRuntime.Problem why) {
+            if (problem != null) {
+                return;
+            }
+            problem = why;
+            if (errorCallback != null) {
+                try {
+                    errorCallback.onError(why);
+                } catch (Throwable ignored) {
+                }
+            }
         }
     }
 
@@ -199,13 +219,13 @@ final class RamblerTinyAsrEngine {
             }
             activeTake = take;
             if (!RamblerTinyAsrNative.isAvailable()) {
-                take.problem = RamblerTinyAsrRuntime.Problem.NO_NATIVE_LIB;
+                take.fail(RamblerTinyAsrRuntime.Problem.NO_NATIVE_LIB);
                 return;
             }
             if (take.candidates.isEmpty()
                     || !RamblerTinyAsrModels.isSupportInstalled(
                             take.context, RamblerTinyAsrModels.VAD_MODEL)) {
-                take.problem = RamblerTinyAsrRuntime.Problem.MODEL_MISSING;
+                take.fail(RamblerTinyAsrRuntime.Problem.MODEL_MISSING);
                 return;
             }
             try {
@@ -216,7 +236,7 @@ final class RamblerTinyAsrEngine {
                 }
             } catch (Throwable err) {
                 RamblerLog.w(TAG, "TinyASR begin failed: " + err.getMessage());
-                take.problem = RamblerTinyAsrRuntime.Problem.INFERENCE_ERROR;
+                take.fail(RamblerTinyAsrRuntime.Problem.INFERENCE_ERROR);
             }
         });
     }
@@ -241,7 +261,7 @@ final class RamblerTinyAsrEngine {
                 }
             } catch (Throwable err) {
                 RamblerLog.w(TAG, "TinyASR feed failed: " + err.getMessage());
-                take.problem = RamblerTinyAsrRuntime.Problem.INFERENCE_ERROR;
+                take.fail(RamblerTinyAsrRuntime.Problem.INFERENCE_ERROR);
             }
         });
     }

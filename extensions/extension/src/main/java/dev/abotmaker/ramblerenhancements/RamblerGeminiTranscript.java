@@ -247,13 +247,6 @@ final class RamblerGeminiTranscript {
             }
             releaseHeld();
             Context context = host.ramblerLivePreviewS3Context();
-            if (RamblerTinyAsrRuntime.isActiveForDictation(context)
-                    || RamblerTinyAsrRuntime.isActiveForPreview(context)) {
-                synchronized (LOCK) {
-                    current = null;
-                }
-                return;
-            }
             boolean continues = RamblerPauseResumeRuntime.isSessionActive();
             boolean allowed = mayRecordInCurrentField();
             synchronized (LOCK) {
@@ -272,9 +265,13 @@ final class RamblerGeminiTranscript {
             if (context == null) {
                 return;
             }
-            boolean forDictation = RamblerDynamicConfig.FEATURE_PRODUCTIVITY_TOOLS
+            boolean tinyDictation = RamblerTinyAsrRuntime.isActiveForDictation(context);
+            boolean tinyPreview = RamblerTinyAsrRuntime.isActiveForPreview(context);
+            boolean forDictation = !tinyDictation
+                    && RamblerDynamicConfig.FEATURE_PRODUCTIVITY_TOOLS
                     && RamblerGeminiTranscriptSettings.readForDictation(context);
-            boolean forPreview = RamblerGeminiTranscriptSettings.readForPreview(context)
+            boolean forPreview = !tinyPreview
+                    && RamblerGeminiTranscriptSettings.readForPreview(context)
                     && RamblerLivePreviewRuntime.isEnabled(context);
             if (!(forDictation || forPreview)) {
                 return;

@@ -285,7 +285,8 @@ public final class RamblerTinyAsrRuntime {
                 session.candidates,
                 vocab,
                 job.previewOn,
-                preview -> onLivePreview(job, preview));
+                preview -> onLivePreview(job, preview),
+                why -> releasePreviewToGoogle(job, why));
         synchronized (LOCK) {
             if (job.state != JobState.RECORDING) {
                 return;
@@ -293,6 +294,25 @@ public final class RamblerTinyAsrRuntime {
             job.take = take;
         }
         RamblerTinyAsrEngine.begin(take);
+    }
+
+    private static void releasePreviewToGoogle(Job job, Problem why) {
+        long previewId;
+        Context ctx;
+        synchronized (LOCK) {
+            if (!job.previewOn) {
+                return;
+            }
+            job.previewOn = false;
+            previewId = job.previewSessionId;
+            job.previewSessionId = 0L;
+            ctx = job.session.context;
+        }
+        if (previewId != 0L) {
+            RamblerLog.w(TAG, "TinyASR preview stopped: " + why);
+            RamblerLivePreviewRuntime.returnToGoogle(
+                    previewId, RamblerTinyAsrSettings.readFallback(ctx));
+        }
     }
 
     private static void onLivePreview(Job job, String rawPreview) {
@@ -335,12 +355,17 @@ public final class RamblerTinyAsrRuntime {
                 }
                 if (job.totalOggBytes + sound.length > MAX_AUDIO_BYTES) {
                     job.fail(Problem.TOO_LONG);
-                    return;
+                    sound = null;
+                } else {
+                    job.totalOggBytes += sound.length;
+                    if (job.previewOn && job.previewSessionId == 0L) {
+                        job.previewSessionId = RamblerLivePreviewRuntime.claimForGemini();
+                    }
                 }
-                job.totalOggBytes += sound.length;
-                if (job.previewOn && job.previewSessionId == 0L) {
-                    job.previewSessionId = RamblerLivePreviewRuntime.claimForGemini();
-                }
+            }
+            if (sound == null) {
+                releasePreviewToGoogle(job, Problem.TOO_LONG);
+                return;
             }
             decodeAndFeed(job, sound);
         } catch (Throwable err) {
@@ -356,6 +381,7 @@ public final class RamblerTinyAsrRuntime {
         }
         RamblerTinyAsrEngine.Take take;
         RamblerTinyAsrAudio.StreamingDecoder decoder;
+        boolean openFailed = false;
         synchronized (LOCK) {
             if (job.state != JobState.RECORDING || job.take == null) {
                 return;
@@ -367,10 +393,14 @@ public final class RamblerTinyAsrRuntime {
                 } catch (IOException err) {
                     RamblerLog.w(TAG, "Failed to open Opus decoder", err);
                     job.fail(Problem.NO_AUDIO);
-                    return;
+                    openFailed = true;
                 }
             }
             decoder = job.decoder;
+        }
+        if (openFailed) {
+            releasePreviewToGoogle(job, Problem.NO_AUDIO);
+            return;
         }
         for (byte[] opusPkt : opusPackets) {
             try {
@@ -383,6 +413,7 @@ public final class RamblerTinyAsrRuntime {
                 synchronized (LOCK) {
                     job.fail(Problem.NO_AUDIO);
                 }
+                releasePreviewToGoogle(job, Problem.NO_AUDIO);
                 return;
             }
         }
@@ -398,23 +429,35 @@ public final class RamblerTinyAsrRuntime {
                 return;
             }
             if (!job.session.forDictation) {
+                Problem previewProblem = job.take != null ? job.take.problem : null;
                 job.state = JobState.DONE;
                 job.closeDecoderQuietly();
                 if (job.take != null) {
                     RamblerTinyAsrEngine.cancel(job.take);
                     job.take = null;
                 }
-                return;
-            }
-            if (job.demuxer.header() == null || job.take == null) {
+                if (previewProblem != null) {
+                    // Release outside lock below.
+                    take = null;
+                    decoder = null;
+                } else {
+                    return;
+                }
+            } else if (job.demuxer.header() == null || job.take == null) {
                 job.fail(Problem.NO_AUDIO);
-                return;
+                take = null;
+                decoder = null;
+            } else {
+                job.state = JobState.PROCESSING;
+                job.session.recordedAtMs = SystemClock.elapsedRealtime();
+                take = job.take;
+                decoder = job.decoder;
+                job.decoder = null;
             }
-            job.state = JobState.PROCESSING;
-            job.session.recordedAtMs = SystemClock.elapsedRealtime();
-            take = job.take;
-            decoder = job.decoder;
-            job.decoder = null;
+        }
+        if (take == null) {
+            releasePreviewToGoogle(job, job.problem != null ? job.problem : Problem.INFERENCE_ERROR);
+            return;
         }
         if (decoder != null) {
             try {
@@ -434,11 +477,15 @@ public final class RamblerTinyAsrRuntime {
     }
 
     static void onConnectionClosed(Object host) {
+        Job failed;
         synchronized (LOCK) {
-            Job job = recordingOf(host);
-            if (job != null) {
-                job.fail(Problem.NO_AUDIO);
+            failed = recordingOf(host);
+            if (failed != null) {
+                failed.fail(Problem.NO_AUDIO);
             }
+        }
+        if (failed != null) {
+            releasePreviewToGoogle(failed, Problem.NO_AUDIO);
         }
     }
 

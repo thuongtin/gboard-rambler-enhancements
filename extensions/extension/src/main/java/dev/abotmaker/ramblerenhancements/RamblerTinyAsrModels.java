@@ -20,9 +20,11 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.Executor;
@@ -272,6 +274,7 @@ final class RamblerTinyAsrModels {
             new ConcurrentHashMap<>();
     private static final ConcurrentHashMap<String, Boolean> CANCEL_FLAGS =
             new ConcurrentHashMap<>();
+    private static final Set<String> ACTIVE_TEMP_FILES = ConcurrentHashMap.newKeySet();
     private static final CopyOnWriteArrayList<Listener> LISTENERS =
             new CopyOnWriteArrayList<>();
 
@@ -281,6 +284,7 @@ final class RamblerTinyAsrModels {
     static void resetForTesting(Executor testExecutor, Transport testTransport) {
         ACTIVE_STATUS.clear();
         CANCEL_FLAGS.clear();
+        ACTIVE_TEMP_FILES.clear();
         LISTENERS.clear();
         executor = testExecutor == null ? DEFAULT_EXECUTOR : testExecutor;
         transport = testTransport == null ? DEFAULT_TRANSPORT : testTransport;
@@ -434,15 +438,29 @@ final class RamblerTinyAsrModels {
         return new PackStatus(packId, State.NOT_INSTALLED, 0L, total, 0L, DownloadError.NONE);
     }
 
+    static boolean hasActiveDownloads() {
+        if (!ACTIVE_TEMP_FILES.isEmpty()) {
+            return true;
+        }
+        for (PackStatus status : ACTIVE_STATUS.values()) {
+            if (status.state == State.DOWNLOADING || status.state == State.VERIFYING) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     static void cleanupStalePartials(Context context) {
-        if (context == null) {
+        if (context == null || hasActiveDownloads()) {
             return;
         }
         File dir = new File(context.getFilesDir(), MODEL_DIR_NAME);
         File[] parts = dir.listFiles((d, name) -> name.endsWith(".part"));
         if (parts != null) {
             for (File part : parts) {
-                part.delete();
+                if (!ACTIVE_TEMP_FILES.contains(part.getName())) {
+                    part.delete();
+                }
             }
         }
     }
@@ -517,7 +535,23 @@ final class RamblerTinyAsrModels {
         return ok;
     }
 
-    /** Ensures TinyLID is downloaded on demand when multiple packs use auto language detection. */
+    static int totalLanguageCountWith(Context context, Pack incomingPack) {
+        Set<String> codes = new LinkedHashSet<>(installedLanguageCodes(context));
+        if (incomingPack != null) {
+            for (Language lang : incomingPack.languages) {
+                codes.add(lang.code);
+            }
+        }
+        return codes.size();
+    }
+
+    static boolean needsLanguageDetector(Context context, Pack incomingPack) {
+        return context != null
+                && totalLanguageCountWith(context, incomingPack) > 1
+                && !isSupportInstalled(context, LID_MODEL);
+    }
+
+    /** Ensures TinyLID is downloaded on demand when multiple languages require auto-detection. */
     static boolean ensureLanguageDetectorSync(Context context) {
         if (context == null) {
             return false;
@@ -542,6 +576,23 @@ final class RamblerTinyAsrModels {
         }
     }
 
+    /** Asynchronously downloads TinyLID when multiple languages are installed without it. */
+    static boolean ensureLanguageDetectorAsync(Context context) {
+        if (!needsLanguageDetector(context, null)) {
+            return false;
+        }
+        final Context appCtx = context.getApplicationContext();
+        executor.execute(() -> {
+            if (ensureLanguageDetectorSync(appCtx)) {
+                notifyListeners(new PackStatus(
+                        LID_MODEL.fileName, State.INSTALLED,
+                        LID_MODEL.compressedBytes, LID_MODEL.compressedBytes,
+                        supportFile(appCtx, LID_MODEL).length(), DownloadError.NONE));
+            }
+        });
+        return true;
+    }
+
     private static long computeTotalDownloadBytes(Context context, Pack pack) {
         long total = isPackInstalled(context, pack.id) ? 0L : pack.compressedBytes;
         if (!isSupportInstalled(context, VAD_MODEL)) {
@@ -550,8 +601,8 @@ final class RamblerTinyAsrModels {
         if (!isSupportInstalled(context, PARA_MODEL)) {
             total += PARA_MODEL.compressedBytes;
         }
-        // If another pack is already installed, also fetch TinyLID for multi-language auto-detect.
-        if (!installedPacks(context).isEmpty() && !isSupportInstalled(context, LID_MODEL)) {
+        // Fetch TinyLID whenever total installed languages (including this pack) exceed 1.
+        if (needsLanguageDetector(context, pack)) {
             total += LID_MODEL.compressedBytes;
         }
         return Math.max(total, pack.compressedBytes);
@@ -588,7 +639,7 @@ final class RamblerTinyAsrModels {
                         packFile(context, pack.id), pack.id,
                         delta -> reportProgress(pack.id, cumulative, lastNotified, delta, totalBytes));
             }
-            if (installedPacks(context).size() > 1 && !isSupportInstalled(context, LID_MODEL)) {
+            if (needsLanguageDetector(context, null)) {
                 try {
                     downloadAndExtract(
                             dir, LID_MODEL.url(), LID_MODEL.compressedBytes, LID_MODEL.sha256,
@@ -650,6 +701,8 @@ final class RamblerTinyAsrModels {
         }
         File gzPart = new File(dir, targetFile.getName() + ".gz.part");
         File outPart = new File(dir, targetFile.getName() + ".out.part");
+        ACTIVE_TEMP_FILES.add(gzPart.getName());
+        ACTIVE_TEMP_FILES.add(outPart.getName());
         try {
             MessageDigest digest;
             try {
@@ -717,6 +770,8 @@ final class RamblerTinyAsrModels {
         } finally {
             gzPart.delete();
             outPart.delete();
+            ACTIVE_TEMP_FILES.remove(gzPart.getName());
+            ACTIVE_TEMP_FILES.remove(outPart.getName());
         }
     }
 

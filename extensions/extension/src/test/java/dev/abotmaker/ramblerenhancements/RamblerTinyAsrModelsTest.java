@@ -180,4 +180,101 @@ public class RamblerTinyAsrModelsTest {
         assertTrue(RamblerTinyAsrModels.deleteAll(context));
         assertEquals(0L, RamblerTinyAsrModels.totalDiskBytes(context));
     }
+
+    @Test
+    public void cleanupStalePartialsPreservesActiveDownloadTempFiles() throws Exception {
+        // Finding 1 regression: page refresh on progress calls cleanupStalePartials() while
+        // downloadAndExtract() is actively streaming into <target>.gz.part.
+        byte[] payload = new byte[300_000]; // > 256 KB so reportProgress triggers mid-download
+        for (int i = 0; i < payload.length; i++) {
+            payload[i] = (byte) (i * 31);
+        }
+        ByteArrayOutputStream baos = new ByteArrayOutputStream();
+        try (GZIPOutputStream gos = new GZIPOutputStream(baos)) {
+            gos.write(payload);
+        }
+        byte[] gz = baos.toByteArray();
+        String hash = sha256(gz);
+
+        // Pre-install VAD and PARA so only the pack itself downloads, using a custom listener that
+        // simulates RamblerTinyAsrPage.build() calling cleanupStalePartials() on every progress update.
+        File dir = RamblerTinyAsrModels.modelDir(context);
+        File vad = RamblerTinyAsrModels.supportFile(context, RamblerTinyAsrModels.VAD_MODEL);
+        File para = RamblerTinyAsrModels.supportFile(context, RamblerTinyAsrModels.PARA_MODEL);
+        try (java.io.FileOutputStream out = new java.io.FileOutputStream(vad)) {
+            out.write(new byte[]{1});
+        }
+        try (java.io.FileOutputStream out = new java.io.FileOutputStream(para)) {
+            out.write(new byte[]{2});
+        }
+
+        // Simulate an active download by calling startDownload with a stream whose read triggers
+        // cleanupStalePartials() mid-stream (matching UI progress refresh during download).
+        RamblerTinyAsrModels.resetForTesting(Runnable::run, url -> new ByteArrayInputStream(gz) {
+            private boolean triggered;
+
+            @Override
+            public int read(byte[] b, int off, int len) {
+                int n = super.read(b, off, len);
+                if (!triggered && n > 0) {
+                    triggered = true;
+                    RamblerTinyAsrModels.cleanupStalePartials(context);
+                }
+                return n;
+            }
+        });
+
+        File target = new File(dir, "vi.tzf");
+        // Put pack in DOWNLOADING state via a real downloadAndExtract invocation while active.
+        RamblerTinyAsrModels.downloadAndExtract(
+                dir, "https://example.invalid/vi.tzf.gz", gz.length, hash, target, "vi", null);
+        assertTrue("Active .gz.part must survive cleanupStalePartials and unpack cleanly", target.isFile());
+        assertEquals(payload.length, target.length());
+    }
+
+    @Test
+    public void multilingualSinglePackDownloadsTinyLidAndEnablesAutoDetect() throws Exception {
+        // Finding 5 regression: installing only en-ru-uk (3 languages in 1 pack) must also fetch
+        // tinylid.bin so Auto-detect runs TinyLID instead of always defaulting to "en".
+        List<String> requestedUrls = new ArrayList<>();
+        RamblerTinyAsrModels.resetForTesting(Runnable::run, url -> {
+            requestedUrls.add(url);
+            throw new IOException("stop-after-url-capture");
+        });
+
+        // Pre-install VAD, PARA, and en-ru-uk so runDownloadJob reaches the TinyLID check.
+        File vad = RamblerTinyAsrModels.supportFile(context, RamblerTinyAsrModels.VAD_MODEL);
+        File para = RamblerTinyAsrModels.supportFile(context, RamblerTinyAsrModels.PARA_MODEL);
+        File enPack = RamblerTinyAsrModels.packFile(context, RamblerTinyAsrModels.PACK_ENGLISH);
+        try (java.io.FileOutputStream out = new java.io.FileOutputStream(vad)) {
+            out.write(new byte[]{1});
+        }
+        try (java.io.FileOutputStream out = new java.io.FileOutputStream(para)) {
+            out.write(new byte[]{2});
+        }
+        try (java.io.FileOutputStream out = new java.io.FileOutputStream(enPack)) {
+            out.write(new byte[]{3});
+        }
+
+        assertTrue(RamblerTinyAsrModels.startDownload(context, RamblerTinyAsrModels.PACK_ENGLISH));
+        assertTrue(
+                "Expected tinylid.bin.gz to be requested for multilingual pack en-ru-uk, got: "
+                        + requestedUrls,
+                requestedUrls.contains(RamblerTinyAsrModels.LID_MODEL.url()));
+
+        // Also verify ensureLanguageDetectorAsync repairs an already-installed multilingual pack
+        // and that resolveTargetLanguage returns null (Auto-detect via TinyLID) once installed.
+        requestedUrls.clear();
+        assertTrue(RamblerTinyAsrModels.needsLanguageDetector(context, null));
+        assertTrue(RamblerTinyAsrModels.ensureLanguageDetectorAsync(context));
+        assertTrue(requestedUrls.contains(RamblerTinyAsrModels.LID_MODEL.url()));
+
+        File lid = RamblerTinyAsrModels.supportFile(context, RamblerTinyAsrModels.LID_MODEL);
+        try (java.io.FileOutputStream out = new java.io.FileOutputStream(lid)) {
+            out.write(new byte[]{4});
+        }
+        assertFalse(RamblerTinyAsrModels.needsLanguageDetector(context, null));
+        assertEquals(null, RamblerTinyAsrSettings.resolveTargetLanguage(
+                context, RamblerTinyAsrSettings.LANG_AUTO, null));
+    }
 }
