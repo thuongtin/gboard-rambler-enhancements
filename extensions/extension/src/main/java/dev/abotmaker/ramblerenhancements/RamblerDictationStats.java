@@ -713,7 +713,11 @@ public final class RamblerDictationStats {
                     }
                 }
 
-                long newTodayWords = (sameDay ? prev.todayWords : 0L) + words;
+                Long existingDayWords = prev.dailyWords.get(dayKey);
+                long priorDayWords = existingDayWords != null
+                        ? existingDayWords.longValue()
+                        : (sameDay ? prev.todayWords : 0L);
+                long newTodayWords = priorDayWords + words;
                 long newTodaySessions = (sameDay ? prev.todaySessions : 0L) + 1L;
                 long newFirstRecordedMs = prev.firstRecordedMs > 0L
                         ? prev.firstRecordedMs

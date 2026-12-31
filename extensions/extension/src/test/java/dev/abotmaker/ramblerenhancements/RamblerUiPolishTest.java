@@ -376,6 +376,71 @@ public final class RamblerUiPolishTest {
     }
 
     @Test
+    public void statsPreservesAccumulatedDailyWordsWhenRevisitingRecordedDateAndLegacyFallback() {
+        Context app = RuntimeEnvironment.getApplication();
+        final long dayMs = 24L * 60L * 60L * 1000L;
+        final long day2Wall = 1_767_000_000_000L;
+        final long day1Wall = day2Wall - dayMs;
+        final long[] wallRef = {day1Wall};
+        final long[] elapsedRef = {10_000L};
+
+        RamblerDictationStats.setClockForTesting(new RamblerDictationStats.Clock() {
+            @Override
+            public long elapsedRealtime() {
+                return elapsedRef[0];
+            }
+
+            @Override
+            public long currentTimeMillis() {
+                return wallRef[0];
+            }
+        });
+
+        String d1Key = RamblerDictationStats.formatDayKey(day1Wall);
+        String d2Key = RamblerDictationStats.formatDayKey(day2Wall);
+
+        // 10 words on D1
+        RamblerDictationStats.onDictationCommitted(
+                app, "one two three four five six seven eight nine ten");
+        // 20 words on D2
+        wallRef[0] = day2Wall;
+        elapsedRef[0] += 5_000L;
+        RamblerDictationStats.onDictationCommitted(
+                app, "a b c d e f g h i j k l m n o p q r s t");
+        // Timezone/clock shifts back to D1 -> 5 more words
+        wallRef[0] = day1Wall;
+        elapsedRef[0] += 5_000L;
+        RamblerDictationStats.onDictationCommitted(app, "alpha beta gamma delta epsilon");
+
+        RamblerDictationStats.StatsSnapshot snap = RamblerDictationStats.readSnapshot(app);
+        assertEquals(Long.valueOf(15L), snap.dailyWords.get(d1Key));
+        assertEquals(Long.valueOf(20L), snap.dailyWords.get(d2Key));
+        assertEquals(15L, snap.todayWords);
+        assertEquals(35L, snap.totalWords);
+
+        List<RamblerDictationStats.DayBucket> week = snap.lastSevenDays(day2Wall);
+        assertEquals(15L, week.get(5).words);
+        assertEquals(20L, week.get(6).words);
+
+        // Legacy migrated stats without dailyWords map still accumulate from todayWords
+        RamblerDictationStats.resetStats(app);
+        String legacyJson = "{\"totalWords\":12,\"totalSessions\":2,\"todayKey\":\"" + d2Key
+                + "\",\"todayWords\":12,\"todaySessions\":2,\"firstRecordedMs\":" + day2Wall + "}";
+        RamblerEnhancementsSettings.preferencesOrNull(app)
+                .edit()
+                .putString(RamblerDictationStats.PREF_KEY_STATS_JSON, legacyJson)
+                .commit();
+        wallRef[0] = day2Wall;
+        elapsedRef[0] += 5_000L;
+        RamblerDictationStats.onDictationCommitted(app, "four more legacy words");
+
+        RamblerDictationStats.StatsSnapshot migrated = RamblerDictationStats.readSnapshot(app);
+        assertEquals(16L, migrated.todayWords);
+        assertEquals(Long.valueOf(16L), migrated.dailyWords.get(d2Key));
+        assertEquals(16L, migrated.totalWords);
+    }
+
+    @Test
     public void optInKeyboardUxSettingsDefaultOffAndRoundTripInBackupAndDefaults() {
         Context app = RuntimeEnvironment.getApplication();
         assertFalse(RamblerEnhancementsSettings.readLivePreviewActiveBadges(app));
