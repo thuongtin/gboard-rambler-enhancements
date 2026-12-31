@@ -567,6 +567,231 @@ public final class RamblerUiPolishTest {
         assertTouchPausePreservesRemainingTimeout(false);
     }
 
+    @Test
+    public void childChipTouchGesturesPauseCountdownSwipeDismissAndPreserveClicks() {
+        assertChildChipHoldAndHorizontalBrowsePausesCountdown();
+        assertChildChipSwipeDownDismissesWithoutClickingChip();
+        assertChildChipShortTapStillFiresClick();
+    }
+
+    private static void assertChildChipHoldAndHorizontalBrowsePausesCountdown() {
+        Context app = RuntimeEnvironment.getApplication();
+        RamblerEnhancementsSettings.writePostActionChipsAutoTimeoutSeconds(app, 8);
+        RamblerEnhancementsSettings.writePostActionBarCountdown(app, true);
+        boolean prevPaused = org.robolectric.shadows.ShadowChoreographer.isPaused();
+        java.time.Duration prevFrameDelay = org.robolectric.shadows.ShadowChoreographer.getFrameDelay();
+        org.robolectric.shadows.ShadowChoreographer.setPaused(true);
+        org.robolectric.shadows.ShadowChoreographer.setFrameDelay(java.time.Duration.ofMillis(16));
+        ActivityController<android.app.Activity> actCtrl =
+                Robolectric.buildActivity(android.app.Activity.class).setup().visible();
+        try {
+            List<String> clicked = new ArrayList<String>();
+            View[] views = showAndLayoutStackedActionBar(actCtrl.get(), clicked);
+            HorizontalScrollView scroll = (HorizontalScrollView) views[0];
+            TextView polishChip = (TextView) views[1];
+            float[] chipCenter = centerInAncestor(polishChip, scroll);
+
+            // Let 1s elapse out of 8s -> ~7s should remain.
+            Shadows.shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(1000));
+            assertTrue(RamblerPostDictationUndoChip.isShowing());
+
+            long downAt = SystemClock.uptimeMillis();
+            dispatchEvent(scroll, downAt, downAt, MotionEvent.ACTION_DOWN,
+                    chipCenter[0], chipCenter[1]);
+            assertTrue("ACTION_DOWN on child chip must pause countdown",
+                    RamblerPostDictationUndoChip.isCountdownPausedForTesting());
+            long remainingOnPause = RamblerPostDictationUndoChip.getCountdownRemainingMsForTesting();
+            assertTrue("Expected ~7000ms remaining on pause, got " + remainingOnPause,
+                    remainingOnPause >= 6000L && remainingOnPause <= 7200L);
+
+            // Drag horizontally to browse chips while holding for 3s.
+            Shadows.shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(1500));
+            dispatchEvent(scroll, downAt, SystemClock.uptimeMillis(), MotionEvent.ACTION_MOVE,
+                    chipCenter[0] - 48f, chipCenter[1]);
+            Shadows.shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(1500));
+            assertTrue(RamblerPostDictationUndoChip.isShowing());
+            assertTrue(RamblerPostDictationUndoChip.isCountdownPausedForTesting());
+
+            // Release: countdown resumes with ~7000ms remaining (not 2500ms).
+            dispatchEvent(scroll, downAt, SystemClock.uptimeMillis(), MotionEvent.ACTION_UP,
+                    chipCenter[0] - 48f, chipCenter[1]);
+            assertFalse(RamblerPostDictationUndoChip.isCountdownPausedForTesting());
+
+            Shadows.shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(4000));
+            assertTrue("Bar dismissed prematurely after browsing over chips",
+                    RamblerPostDictationUndoChip.isShowing());
+
+            Shadows.shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(3500));
+            assertFalse(RamblerPostDictationUndoChip.isShowing());
+        } finally {
+            org.robolectric.shadows.ShadowChoreographer.setFrameDelay(prevFrameDelay);
+            org.robolectric.shadows.ShadowChoreographer.setPaused(prevPaused);
+            RamblerPostDictationUndoChip.clearForTesting();
+            RamblerWidgetThemeHelper.clearForTesting();
+            actCtrl.pause().stop().destroy();
+        }
+    }
+
+    private static void assertChildChipSwipeDownDismissesWithoutClickingChip() {
+        Context app = RuntimeEnvironment.getApplication();
+        RamblerEnhancementsSettings.writePostActionChipsAutoTimeoutSeconds(app, 8);
+        RamblerEnhancementsSettings.writePostActionBarCountdown(app, true);
+        boolean prevPaused = org.robolectric.shadows.ShadowChoreographer.isPaused();
+        java.time.Duration prevFrameDelay = org.robolectric.shadows.ShadowChoreographer.getFrameDelay();
+        org.robolectric.shadows.ShadowChoreographer.setPaused(true);
+        org.robolectric.shadows.ShadowChoreographer.setFrameDelay(java.time.Duration.ofMillis(16));
+        ActivityController<android.app.Activity> actCtrl =
+                Robolectric.buildActivity(android.app.Activity.class).setup().visible();
+        try {
+            List<String> clicked = new ArrayList<String>();
+            View[] views = showAndLayoutStackedActionBar(actCtrl.get(), clicked);
+            HorizontalScrollView scroll = (HorizontalScrollView) views[0];
+            TextView polishChip = (TextView) views[1];
+            float[] chipCenter = centerInAncestor(polishChip, scroll);
+
+            long downAt = SystemClock.uptimeMillis();
+            dispatchEvent(scroll, downAt, downAt, MotionEvent.ACTION_DOWN,
+                    chipCenter[0], chipCenter[1]);
+            assertTrue(RamblerPostDictationUndoChip.isCountdownPausedForTesting());
+
+            // Drag downward over the chip past the 26dp swipe threshold.
+            dispatchEvent(scroll, downAt, downAt + 40L, MotionEvent.ACTION_MOVE,
+                    chipCenter[0], chipCenter[1] + 40f);
+            Shadows.shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(200));
+            assertFalse("Downward swipe starting on child chip must dismiss the bar",
+                    RamblerPostDictationUndoChip.isShowing());
+
+            // Lifting finger must not accidentally click the chip (even after posted click runnables).
+            dispatchEvent(scroll, downAt, downAt + 80L, MotionEvent.ACTION_UP,
+                    chipCenter[0], chipCenter[1] + 40f);
+            Shadows.shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(50));
+            assertTrue("Swipe-down must cancel child chip click, but clicked=" + clicked,
+                    clicked.isEmpty());
+        } finally {
+            org.robolectric.shadows.ShadowChoreographer.setFrameDelay(prevFrameDelay);
+            org.robolectric.shadows.ShadowChoreographer.setPaused(prevPaused);
+            RamblerPostDictationUndoChip.clearForTesting();
+            RamblerWidgetThemeHelper.clearForTesting();
+            actCtrl.pause().stop().destroy();
+        }
+    }
+
+    private static void assertChildChipShortTapStillFiresClick() {
+        Context app = RuntimeEnvironment.getApplication();
+        RamblerEnhancementsSettings.writePostActionChipsAutoTimeoutSeconds(app, 8);
+        RamblerEnhancementsSettings.writePostActionBarCountdown(app, true);
+        boolean prevPaused = org.robolectric.shadows.ShadowChoreographer.isPaused();
+        java.time.Duration prevFrameDelay = org.robolectric.shadows.ShadowChoreographer.getFrameDelay();
+        org.robolectric.shadows.ShadowChoreographer.setPaused(true);
+        org.robolectric.shadows.ShadowChoreographer.setFrameDelay(java.time.Duration.ofMillis(16));
+        ActivityController<android.app.Activity> actCtrl =
+                Robolectric.buildActivity(android.app.Activity.class).setup().visible();
+        try {
+            List<String> clicked = new ArrayList<String>();
+            View[] views = showAndLayoutStackedActionBar(actCtrl.get(), clicked);
+            HorizontalScrollView scroll = (HorizontalScrollView) views[0];
+            TextView polishChip = (TextView) views[1];
+            float[] chipCenter = centerInAncestor(polishChip, scroll);
+
+            long downAt = SystemClock.uptimeMillis();
+            dispatchEvent(scroll, downAt, downAt, MotionEvent.ACTION_DOWN,
+                    chipCenter[0], chipCenter[1]);
+            assertTrue(RamblerPostDictationUndoChip.isCountdownPausedForTesting());
+
+            dispatchEvent(scroll, downAt, downAt + 30L, MotionEvent.ACTION_UP,
+                    chipCenter[0], chipCenter[1]);
+            Shadows.shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(50));
+            assertEquals(Collections.singletonList("polish"), clicked);
+        } finally {
+            org.robolectric.shadows.ShadowChoreographer.setFrameDelay(prevFrameDelay);
+            org.robolectric.shadows.ShadowChoreographer.setPaused(prevPaused);
+            RamblerPostDictationUndoChip.clearForTesting();
+            RamblerWidgetThemeHelper.clearForTesting();
+            actCtrl.pause().stop().destroy();
+        }
+    }
+
+    private static View[] showAndLayoutStackedActionBar(
+            android.app.Activity activity, List<String> clickedOut) {
+        LinearLayout holder = new LinearLayout(activity);
+        holder.setOrientation(LinearLayout.VERTICAL);
+        FrameLayout header = new FrameLayout(activity);
+        holder.addView(header, new LinearLayout.LayoutParams(400, 50));
+        holder.addView(new FrameLayout(activity), new LinearLayout.LayoutParams(400, 300));
+        activity.setContentView(holder);
+        Shadows.shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(100));
+        int exact = View.MeasureSpec.EXACTLY;
+        holder.measure(
+                View.MeasureSpec.makeMeasureSpec(400, exact),
+                View.MeasureSpec.makeMeasureSpec(350, exact));
+        holder.layout(0, 0, 400, 350);
+
+        RamblerPostDictationUndoChip.rememberKeyboardView(header);
+        RamblerPostDictationUndoChip.showActionBar(
+                activity,
+                Arrays.asList(
+                        new RamblerPostDictationUndoChip.ChipItem("polish", "Polish"),
+                        new RamblerPostDictationUndoChip.ChipItem("shorten", "Shorten"),
+                        new RamblerPostDictationUndoChip.ChipItem("formal", "Formal"),
+                        new RamblerPostDictationUndoChip.ChipItem("friendly", "Friendly")),
+                null,
+                null,
+                true,
+                null,
+                clickedOut::add,
+                null,
+                true);
+        Shadows.shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(50));
+        assertTrue(RamblerPostDictationUndoChip.isShowing());
+
+        // Re-measure and layout holder so newly added action bar & child chips get real hit bounds.
+        holder.measure(
+                View.MeasureSpec.makeMeasureSpec(400, exact),
+                View.MeasureSpec.makeMeasureSpec(350, exact));
+        holder.layout(0, 0, 400, 350);
+
+        HorizontalScrollView scroll = findFirstViewOfType(holder, HorizontalScrollView.class);
+        assertNotNull(scroll);
+        TextView polishChip = findTextViewWithText(scroll, "Polish");
+        assertNotNull("Expected clickable Polish chip", polishChip);
+        assertTrue(polishChip.getWidth() > 0 && polishChip.getHeight() > 0);
+        return new View[] {scroll, polishChip};
+    }
+
+    private static void dispatchEvent(
+            View target, long downTime, long eventTime, int action, float x, float y) {
+        MotionEvent ev = MotionEvent.obtain(downTime, eventTime, action, x, y, 0);
+        target.dispatchTouchEvent(ev);
+        ev.recycle();
+    }
+
+    private static float[] centerInAncestor(View child, View ancestor) {
+        float x = child.getWidth() * 0.5f;
+        float y = child.getHeight() * 0.5f;
+        View cur = child;
+        while (cur != null && cur != ancestor) {
+            x += cur.getLeft() - cur.getScrollX();
+            y += cur.getTop() - cur.getScrollY();
+            cur = cur.getParent() instanceof View ? (View) cur.getParent() : null;
+        }
+        return new float[] {x, y};
+    }
+
+    private static TextView findTextViewWithText(View root, String text) {
+        if (root instanceof TextView tv && text.equals(tv.getText().toString())) {
+            return tv;
+        }
+        if (root instanceof ViewGroup g) {
+            for (int i = 0; i < g.getChildCount(); i++) {
+                TextView found = findTextViewWithText(g.getChildAt(i), text);
+                if (found != null) {
+                    return found;
+                }
+            }
+        }
+        return null;
+    }
+
     private static void assertTouchPausePreservesRemainingTimeout(boolean stackedHost) {
         Context app = RuntimeEnvironment.getApplication();
         RamblerEnhancementsSettings.writePostActionChipsAutoTimeoutSeconds(app, 8);

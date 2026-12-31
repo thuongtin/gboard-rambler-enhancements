@@ -1269,7 +1269,7 @@ final class RamblerPostDictationUndoChip {
         scroll.setOverScrollMode(View.OVER_SCROLL_NEVER);
         scroll.setFillViewport(true);
         if (RamblerEnhancementsSettings.readPostActionBarCountdown(uiCtx)) {
-            attachTouchPauseAndSwipeDismiss(scroll, density);
+            scroll.enableCountdownGestures(density);
         }
 
         LinearLayout itemsRow = new LinearLayout(uiCtx);
@@ -2078,37 +2078,6 @@ final class RamblerPostDictationUndoChip {
         }
     }
 
-    private static void attachTouchPauseAndSwipeDismiss(View scrollView, float density) {
-        final float swipeThresholdPx = 26f * density;
-        final float[] startPos = {0f, 0f};
-        final boolean[] tracking = {false};
-        scrollView.setOnTouchListener((v, event) -> {
-            if (event == null) {
-                return false;
-            }
-            int action = event.getActionMasked();
-            if (action == MotionEvent.ACTION_DOWN) {
-                startPos[0] = event.getRawX();
-                startPos[1] = event.getRawY();
-                tracking[0] = true;
-                pauseCountdownForInteraction();
-            } else if (action == MotionEvent.ACTION_MOVE && tracking[0]) {
-                float dx = Math.abs(event.getRawX() - startPos[0]);
-                float dy = event.getRawY() - startPos[1];
-                if (dy >= swipeThresholdPx && dy > dx * 1.4f) {
-                    tracking[0] = false;
-                    performTick(v);
-                    dismissOnMain(true, true);
-                    return true;
-                }
-            } else if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
-                tracking[0] = false;
-                resumeCountdownAfterInteraction();
-            }
-            return false;
-        });
-    }
-
     private static final class CountdownHairlineDrawable extends Drawable {
         private final float density;
         private int activeColor;
@@ -2300,10 +2269,82 @@ final class RamblerPostDictationUndoChip {
 
     private static final class BalanceScrollView extends HorizontalScrollView {
         private final int balanceRightPadPx;
+        private boolean observeCountdownGestures;
+        private float swipeThresholdPx;
+        private float touchStartX;
+        private float touchStartY;
+        private boolean trackingGesture;
+        private boolean dismissedBySwipe;
 
         BalanceScrollView(Context context, int balanceRightPadPx) {
             super(context);
             this.balanceRightPadPx = Math.max(0, balanceRightPadPx);
+        }
+
+        void enableCountdownGestures(float density) {
+            this.observeCountdownGestures = true;
+            this.swipeThresholdPx = 26f * density;
+        }
+
+        @Override
+        public boolean dispatchTouchEvent(MotionEvent event) {
+            if (!observeCountdownGestures || event == null) {
+                return super.dispatchTouchEvent(event);
+            }
+            int action = event.getActionMasked();
+            if (action == MotionEvent.ACTION_DOWN) {
+                touchStartX = event.getRawX();
+                touchStartY = event.getRawY();
+                trackingGesture = true;
+                dismissedBySwipe = false;
+                pauseCountdownForInteraction();
+                super.dispatchTouchEvent(event);
+                // Always claim the gesture stream so UP/CANCEL arrives even over empty bar space.
+                return true;
+            }
+            if (action == MotionEvent.ACTION_MOVE) {
+                if (dismissedBySwipe) {
+                    return true;
+                }
+                if (trackingGesture) {
+                    float dx = Math.abs(event.getRawX() - touchStartX);
+                    float dy = event.getRawY() - touchStartY;
+                    if (dy >= swipeThresholdPx && dy > dx * 1.4f) {
+                        trackingGesture = false;
+                        dismissedBySwipe = true;
+                        MotionEvent cancel = MotionEvent.obtain(event);
+                        cancel.setAction(MotionEvent.ACTION_CANCEL);
+                        super.dispatchTouchEvent(cancel);
+                        cancel.recycle();
+                        performTick(this);
+                        dismissOnMain(true, true);
+                        return true;
+                    }
+                }
+                return super.dispatchTouchEvent(event);
+            }
+            if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
+                if (dismissedBySwipe) {
+                    dismissedBySwipe = false;
+                    trackingGesture = false;
+                    return true;
+                }
+                boolean wasTracking = trackingGesture;
+                trackingGesture = false;
+                boolean handled = super.dispatchTouchEvent(event);
+                if (wasTracking) {
+                    resumeCountdownAfterInteraction();
+                }
+                return handled;
+            }
+            return super.dispatchTouchEvent(event);
+        }
+
+        @Override
+        protected void onDetachedFromWindow() {
+            trackingGesture = false;
+            dismissedBySwipe = false;
+            super.onDetachedFromWindow();
         }
 
         @Override
