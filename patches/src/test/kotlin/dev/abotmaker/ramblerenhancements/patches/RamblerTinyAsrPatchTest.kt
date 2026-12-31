@@ -84,4 +84,24 @@ class RamblerTinyAsrPatchTest {
             tmpDir.deleteRecursively()
         }
     }
+
+    @Test
+    fun nativeReleaseProfileEnablesUnwindingForJniPanicGuard() {
+        val cargoToml = listOf(
+            File("native/Cargo.toml"),
+            File("../native/Cargo.toml"),
+        ).firstOrNull { it.isFile }
+        assertNotNull("Expected native/Cargo.toml to exist", cargoToml)
+        val content = cargoToml!!.readText(Charsets.UTF_8)
+        val releaseSection = content.substringAfter("[profile.release]", "")
+        assertTrue("Expected [profile.release] in native/Cargo.toml", releaseSection.isNotEmpty())
+        assertTrue(
+            "[profile.release] must set panic = \"unwind\" so JNI catch_unwind intercepts panics",
+            Regex("""(?m)^\s*panic\s*=\s*"unwind"\s*$""").containsMatchIn(releaseSection),
+        )
+        assertFalse(
+            "[profile.release] must not set panic = \"abort\"",
+            Regex("""(?m)^\s*panic\s*=\s*"abort"\s*$""").containsMatchIn(releaseSection),
+        )
+    }
 }

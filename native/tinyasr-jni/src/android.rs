@@ -5,6 +5,11 @@
 
 use std::panic::{AssertUnwindSafe, catch_unwind};
 
+#[cfg(not(panic = "unwind"))]
+compile_error!(
+    "tinyasr_rambler JNI bridge requires panic = \"unwind\" so catch_unwind can convert Rust panics into Java exceptions instead of aborting Gboard"
+);
+
 use jni::JNIEnv;
 use jni::objects::{JClass, JFloatArray, JObjectArray, JString};
 use jni::sys::{jboolean, jfloat, jint, jlong, jobject, jstring};

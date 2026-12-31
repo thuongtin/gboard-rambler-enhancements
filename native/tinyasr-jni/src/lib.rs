@@ -237,4 +237,16 @@ mod tests {
     fn reports_tinyasr_version() {
         assert_eq!(engine_version(), 10);
     }
+
+    #[test]
+    fn catch_unwind_intercepts_panics_in_release_profile() {
+        assert!(
+            cfg!(panic = "unwind"),
+            "JNI bridge release profile must use panic = \"unwind\" so catch_unwind works"
+        );
+        let caught = std::panic::catch_unwind(|| -> Result<(), String> {
+            panic!("simulated native engine panic");
+        });
+        assert!(caught.is_err(), "catch_unwind must intercept panics instead of aborting");
+    }
 }
