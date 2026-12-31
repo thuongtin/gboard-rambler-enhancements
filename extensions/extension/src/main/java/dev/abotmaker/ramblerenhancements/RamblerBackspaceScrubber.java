@@ -36,6 +36,8 @@ public final class RamblerBackspaceScrubber {
     static final long SWIPE_ARM_WINDOW_MS = 350L;
     static final long EDGE_SCROLL_INTERVAL_MS = 120L;
     static final int MAX_CONTEXT_CHARS = 250;
+    /** How far back to look for where a run of flag letters starts. */
+    private static final int MAX_PARITY_CHARS = 8192;
 
     private static final float SWIPE_THRESHOLD_DP = 12f;
     private static final float HOLD_SLOP_DP = 12f;
@@ -297,6 +299,13 @@ public final class RamblerBackspaceScrubber {
         if (before == null || before.length() == 0 || before.length() > anchor) {
             return false;
         }
+        String window = before.toString();
+        if (anchor > window.length()) {
+            window = alignRegionalIndicators(ic, window, anchor);
+            if (window.isEmpty()) {
+                return false;
+            }
+        }
         CharSequence after = ic.getTextAfterCursor(PREVIEW_AFTER_CHARS, 0);
 
         MotionEvent cancel = MotionEvent.obtain(s.lastEvent);
@@ -314,7 +323,7 @@ public final class RamblerBackspaceScrubber {
         RamblerLearnedFixesTracker.finishTracking();
 
         s.ic = ic;
-        s.before = before.toString();
+        s.before = window;
         s.after = after == null ? "" : after.toString();
         s.anchor = anchor;
         boolean truncated = anchor > s.before.length();
@@ -354,7 +363,9 @@ public final class RamblerBackspaceScrubber {
         int staged = s.staged + (pos - s.lastPos);
         s.lastPos = pos;
         if (x >= s.originX - s.detentPx / 2f) {
+            // Travel to the right of the origin must not count as deletion on the way back.
             staged = 0;
+            s.lastPos = 0;
         }
         setStaged(s, staged);
         if (s.overlay != null) {
@@ -459,11 +470,14 @@ public final class RamblerBackspaceScrubber {
 
     private static boolean selectionMatches(Session s, int length) {
         CharSequence selected = s.ic.getSelectedText(0);
-        if (selected != null) {
-            return s.before.substring(s.before.length() - length).contentEquals(selected);
+        if (selected != null
+                && !s.before.substring(s.before.length() - length).contentEquals(selected)) {
+            return false;
         }
+        // The same text can occur elsewhere, so the position has to match too.
         ExtractedText now = s.ic.getExtractedText(new ExtractedTextRequest(), 0);
         return now != null
+                && now.startOffset >= 0
                 && now.startOffset + now.selectionStart == s.anchor - length
                 && now.startOffset + now.selectionEnd == s.anchor;
     }
@@ -655,6 +669,60 @@ public final class RamblerBackspaceScrubber {
             }
             out.left = Math.min(out.left, rect.left);
         }
+    }
+
+    /**
+     * Flags are pairs of regional indicators counted from the start of their run, so a window cut
+     * inside a run can pair them wrongly. Returns the part of {@code window} starting on a real
+     * pair boundary, or without the whole run when the start of the run can't be read.
+     */
+    private static String alignRegionalIndicators(InputConnection ic, String window, int anchor) {
+        boolean halved = window.charAt(0) >= '\uDDE6' && window.charAt(0) <= '\uDDFF';
+        if (!halved && !isRegionalIndicator(window, 0)) {
+            return window;
+        }
+        int limit = Math.min(anchor, MAX_PARITY_CHARS);
+        for (int request = window.length(); request < limit; ) {
+            request = Math.min(request * 4, limit);
+            CharSequence read = ic.getTextBeforeCursor(request, 0);
+            if (read == null || !read.toString().endsWith(window)) {
+                break;
+            }
+            String longer = read.toString();
+            int windowStart = longer.length() - window.length();
+            int first = halved ? windowStart - 1 : windowStart;
+            if (!isRegionalIndicator(longer, first)) {
+                return window;
+            }
+            int runStart = first;
+            while (isRegionalIndicator(longer, runStart - 2)) {
+                runStart -= 2;
+            }
+            boolean startKnown = runStart == 0
+                    ? longer.length() >= anchor
+                    : runStart > 1 || !Character.isLowSurrogate(longer.charAt(0));
+            if (startKnown) {
+                int cut = runStart;
+                // An odd run ends in a lone indicator, which is a boundary of its own.
+                while (cut < windowStart && isRegionalIndicator(longer, cut)) {
+                    cut += isRegionalIndicator(longer, cut + 2) ? 4 : 2;
+                }
+                return longer.substring(cut);
+            }
+        }
+        int end = halved ? 1 : 0;
+        while (isRegionalIndicator(window, end)) {
+            end += 2;
+        }
+        return window.substring(end);
+    }
+
+    private static boolean isRegionalIndicator(String text, int index) {
+        if (index < 0 || index + 1 >= text.length()) {
+            return false;
+        }
+        int codePoint = text.codePointAt(index);
+        return codePoint >= 0x1F1E6 && codePoint <= 0x1F1FF;
     }
 
     /**

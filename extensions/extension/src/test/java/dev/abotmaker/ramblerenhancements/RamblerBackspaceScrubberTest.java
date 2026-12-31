@@ -280,6 +280,54 @@ public class RamblerBackspaceScrubberTest {
     }
 
     @Test
+    public void selectionMovedToAnIdenticalOccurrenceIsNotDeleted() {
+        editor.type("one one");
+        start();
+        move(BACKSPACE_X - DETENT * 3 - 1);
+        assertEquals(4, editor.selectionStart());
+        editor.setSelection(0, 3);
+        up(BACKSPACE_X - DETENT * 3 - 1);
+        assertEquals("one one", editor.text.toString());
+        assertEquals(0, editor.commitCalls);
+    }
+
+    @Test
+    public void flagRunCutByTheContextWindowStillStepsWholeFlags() {
+        String flag = "\uD83C\uDDFA\uD83C\uDDF8";
+        editor.type(flag.repeat(63));
+        start();
+        move(BACKSPACE_X - DETENT - 1);
+        up(BACKSPACE_X - DETENT - 1);
+        assertEquals(flag.repeat(62), editor.text.toString());
+    }
+
+    @Test
+    public void flagRunWithUnknownParityIsNeverOffered() {
+        Editor capped = new Editor(keyboard) {
+            @Override
+            public CharSequence getTextBeforeCursor(int length, int flags) {
+                return super.getTextBeforeCursor(
+                        Math.min(length, RamblerBackspaceScrubber.MAX_CONTEXT_CHARS), flags);
+            }
+        };
+        capped.type("\uD83C\uDDFA\uD83C\uDDF8".repeat(63));
+        RamblerBackspaceScrubber.setOverridesForTesting(capped, info);
+        assertStaysStock();
+        assertEquals(0, capped.commitCalls);
+    }
+
+    @Test
+    public void overshootingRightDoesNotInflateTheNextDragLeft() {
+        start();
+        move(298f);
+        move(399f);
+        move(351f);
+        assertEquals(1, RamblerBackspaceScrubber.stagedCharsForTesting());
+        up(351f);
+        assertEquals("hello worl", editor.text.toString());
+    }
+
+    @Test
     public void edgeHoldKeepsMarkingWordByWord() {
         editor.type("one two three four five six seven eight nine ten eleven twelve");
         start();
