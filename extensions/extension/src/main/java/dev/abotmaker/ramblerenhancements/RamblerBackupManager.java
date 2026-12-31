@@ -113,6 +113,7 @@ public final class RamblerBackupManager {
             behavior.put("postActionBarCountdown",
                     RamblerEnhancementsSettings.readPostActionBarCountdown(context));
             RamblerGeminiTranscriptSettings.exportTo(context, behavior);
+            RamblerTinyAsrSettings.exportTo(context, behavior);
             behavior.put("maxSessionSeconds",
                     RamblerEnhancementsSettings.readMaxSessionSeconds(context));
             behavior.put("stripTrailingPeriod",
@@ -456,6 +457,7 @@ public final class RamblerBackupManager {
                                     RamblerEnhancementsSettings.DEFAULT_POST_ACTION_BAR_COUNTDOWN));
                 }
                 RamblerGeminiTranscriptSettings.importFrom(context, behavior);
+                RamblerTinyAsrSettings.importFrom(context, behavior);
                 if (behavior.has("maxSessionSeconds")) {
                     RamblerEnhancementsSettings.writeMaxSessionSeconds(
                             context, behavior.optInt("maxSessionSeconds", 0));

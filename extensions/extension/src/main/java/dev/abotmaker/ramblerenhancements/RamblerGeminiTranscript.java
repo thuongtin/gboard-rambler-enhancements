@@ -240,6 +240,7 @@ final class RamblerGeminiTranscript {
 
     /** A recording is about to start. */
     static void onRecordingStarting(RamblerLivePreviewRuntime.S3Host host) {
+        RamblerTinyAsrRuntime.onRecordingStarting(host);
         try {
             if (!host.ramblerLivePreviewIsJetson()) {
                 return;
@@ -264,9 +265,13 @@ final class RamblerGeminiTranscript {
             if (context == null) {
                 return;
             }
-            boolean forDictation = RamblerDynamicConfig.FEATURE_PRODUCTIVITY_TOOLS
+            boolean tinyDictation = RamblerTinyAsrRuntime.isActiveForDictation(context);
+            boolean tinyPreview = RamblerTinyAsrRuntime.isActiveForPreview(context);
+            boolean forDictation = !tinyDictation
+                    && RamblerDynamicConfig.FEATURE_PRODUCTIVITY_TOOLS
                     && RamblerGeminiTranscriptSettings.readForDictation(context);
-            boolean forPreview = RamblerGeminiTranscriptSettings.readForPreview(context)
+            boolean forPreview = !tinyPreview
+                    && RamblerGeminiTranscriptSettings.readForPreview(context)
                     && RamblerLivePreviewRuntime.isEnabled(context);
             if (!(forDictation || forPreview)) {
                 return;
@@ -312,6 +317,7 @@ final class RamblerGeminiTranscript {
     }
 
     static void onAudioPacket(Object host, Object packet) {
+        RamblerTinyAsrRuntime.onAudioPacket(host, packet);
         try {
             Job job;
             synchronized (LOCK) {
@@ -337,6 +343,7 @@ final class RamblerGeminiTranscript {
 
     /** All sound of this recording was sent. */
     static void onRecordingEnded(Object host) {
+        RamblerTinyAsrRuntime.onRecordingEnded(host);
         Job job;
         byte[] audio;
         synchronized (LOCK) {
@@ -363,6 +370,7 @@ final class RamblerGeminiTranscript {
 
     /** The connection closed. Without an end before it, the recording was cut off. */
     static void onConnectionClosed(Object host) {
+        RamblerTinyAsrRuntime.onConnectionClosed(host);
         synchronized (LOCK) {
             Job job = recordingOf(host);
             if (job != null) {
@@ -425,6 +433,9 @@ final class RamblerGeminiTranscript {
     /** Keeps Google's result until Gemini has answered. False when there is nothing to wait for. */
     static boolean holdFinal(
             RamblerRotationRuntime.Host host, Object result, Object mode, String extra) {
+        if (RamblerTinyAsrRuntime.holdFinal(host, result, mode, extra)) {
+            return true;
+        }
         Session session;
         synchronized (LOCK) {
             session = current;
@@ -449,6 +460,9 @@ final class RamblerGeminiTranscript {
 
     /** Runs the delivery of a paused dictation once Gemini has answered. Call on the main thread. */
     static void whenReady(Runnable deliver) {
+        if (RamblerTinyAsrRuntime.whenReady(deliver)) {
+            return;
+        }
         if (!hold(deliver)) {
             deliver.run();
         }
@@ -476,6 +490,7 @@ final class RamblerGeminiTranscript {
 
     /** Lets a held result go on now, with Gemini's words only if they are here already. */
     static void releaseHeld() {
+        RamblerTinyAsrRuntime.releaseHeld();
         Held released;
         synchronized (LOCK) {
             released = held;
@@ -510,6 +525,7 @@ final class RamblerGeminiTranscript {
 
     /** Called when Gboard starts a dictation. Leaves the recording that belongs to it alone. */
     static void onDictationStarted() {
+        RamblerTinyAsrRuntime.onDictationStarted();
         releaseHeld();
         boolean paused = RamblerPauseResumeRuntime.isSessionActive();
         synchronized (LOCK) {
@@ -521,6 +537,7 @@ final class RamblerGeminiTranscript {
 
     /** The user threw the dictation away. */
     static void onDictationAborted() {
+        RamblerTinyAsrRuntime.onDictationAborted();
         if (RamblerPauseResumeRuntime.isSessionActive()) {
             return;
         }
@@ -545,10 +562,26 @@ final class RamblerGeminiTranscript {
             this.text = text;
             this.withheld = withheld;
         }
+
+        static Outcome unchanged(String raw) {
+            return new Outcome(raw, false);
+        }
+
+        static Outcome replaced(String text) {
+            return new Outcome(text, false);
+        }
+
+        static Outcome withheld(String text) {
+            return new Outcome(text, true);
+        }
     }
 
     /** Gboard is about to insert {@code raw}. Returns the text to insert instead. */
     static Outcome applyFinal(Context context, Object pcn, EditorInfo editor, String raw) {
+        Outcome tinyAsr = RamblerTinyAsrRuntime.applyFinal(context, pcn, editor, raw);
+        if (tinyAsr != null) {
+            return tinyAsr;
+        }
         Outcome unchanged = new Outcome(raw, false);
         Session session;
         List<String> parts = new ArrayList<>();
@@ -636,6 +669,9 @@ final class RamblerGeminiTranscript {
 
     /** True while the preview should stay up, because the result is not in the field yet. */
     static boolean deferPreviewDismissal() {
+        if (RamblerTinyAsrRuntime.deferPreviewDismissal()) {
+            return true;
+        }
         Session session;
         synchronized (LOCK) {
             session = current;

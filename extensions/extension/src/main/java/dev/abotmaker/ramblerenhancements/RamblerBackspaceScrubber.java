@@ -550,7 +550,7 @@ public final class RamblerBackspaceScrubber {
         s.lastEvent = MotionEvent.obtain(event);
     }
 
-    private static boolean isAllowedNow(ViewGroup host) {
+    static boolean isAllowedNow(ViewGroup host) {
         EditorInfo info = currentEditorInfo(host);
         if (info == null
                 || info.inputType == InputType.TYPE_NULL
@@ -559,6 +559,7 @@ public final class RamblerBackspaceScrubber {
         }
         return !RamblerSpacebarTrigger.isActiveAgenticBusy()
                 && !RamblerSpacebarTrigger.isHoldReleasePending()
+                && !RamblerTinyAsrRuntime.isCapturing()
                 && !RamblerPostDictationByok.isCustomPromptInputActive();
     }
 

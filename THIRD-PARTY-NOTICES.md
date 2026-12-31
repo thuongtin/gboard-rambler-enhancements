@@ -81,3 +81,15 @@ Built with the **Morphe Patcher** toolchain and designed for **Morphe Manager**:
 - Website: https://morphe.software
 - Repository: https://github.com/MorpheApp/morphe-patcher
 - License: **GNU General Public License v3.0**
+
+---
+
+## 5. Telegram TinyASR (`dkaraush/tinyasr`) & Keyless (`inclinedadarsh/keyless`)
+
+The on-device Telegram TinyASR speech recognition subsystem (`native/vendor/tinyasr`,
+`native/tinyasr-jni`, and `RamblerTinyAsr*`) builds on:
+
+- **TinyASR** by Telegram (`dkaraush/tinyasr`, commit `c2e03f26442ab2e4b9e14c3919a85eede2f86d84`)
+  and official quantized models (`TelegramMessenger/TinyASR` on Hugging Face) — **Apache License 2.0**
+- **Silero VAD** (downloaded on-device at runtime, not bundled in this repository) — **MIT License**
+- **Keyless** (`inclinedadarsh/keyless`, JNI wrapper and `Polish` text-cleaning reference) — **MIT License**
