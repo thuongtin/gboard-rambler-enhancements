@@ -1,15 +1,23 @@
 package dev.abotmaker.ramblerenhancements;
 
+import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
+import static org.junit.Assert.fail;
+
+import android.media.MediaCodec;
 
 import org.junit.After;
 import org.junit.Test;
 
 import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.List;
 
 public class RamblerTinyAsrAudioTest {
@@ -161,5 +169,126 @@ public class RamblerTinyAsrAudioTest {
         assertEquals(5, pcm.length);
         assertEquals(0.1f, pcm[0], 1e-6f);
         assertEquals(0.3f, pcm[4], 1e-6f);
+    }
+
+    private static final class BackpressuredCodec implements RamblerTinyAsrAudio.CodecSurface {
+        final int rejectInputCalls;
+        int inputDequeueCalls;
+        final List<byte[]> queuedPackets = new ArrayList<>();
+        boolean eosQueued;
+        private final ByteBuffer inputBuffer = ByteBuffer.allocate(256);
+        private int pendingOutputs;
+
+        BackpressuredCodec(int rejectInputCalls, int pendingOutputs) {
+            this.rejectInputCalls = rejectInputCalls;
+            this.pendingOutputs = pendingOutputs;
+        }
+
+        @Override
+        public int dequeueInputBuffer(long timeoutUs) {
+            inputDequeueCalls++;
+            return inputDequeueCalls <= rejectInputCalls ? -1 : 0;
+        }
+
+        @Override
+        public ByteBuffer getInputBuffer(int index) {
+            return inputBuffer;
+        }
+
+        @Override
+        public void queueInputBuffer(int index, int offset, int size, long ptsUs, int flags) {
+            if ((flags & MediaCodec.BUFFER_FLAG_END_OF_STREAM) != 0) {
+                eosQueued = true;
+                return;
+            }
+            byte[] copy = new byte[size];
+            inputBuffer.position(offset);
+            inputBuffer.get(copy, 0, size);
+            queuedPackets.add(copy);
+            pendingOutputs++;
+        }
+
+        @Override
+        public int dequeueOutputBuffer(MediaCodec.BufferInfo info, long timeoutUs) {
+            if (pendingOutputs > 0) {
+                pendingOutputs--;
+                info.offset = 0;
+                info.size = 18; // 9 PCM16 samples at 48 kHz -> ~3 samples at 16 kHz
+                info.flags = eosQueued && pendingOutputs == 0
+                        ? MediaCodec.BUFFER_FLAG_END_OF_STREAM : 0;
+                return 0;
+            }
+            if (eosQueued) {
+                info.offset = 0;
+                info.size = 0;
+                info.flags = MediaCodec.BUFFER_FLAG_END_OF_STREAM;
+                return 0;
+            }
+            return -1;
+        }
+
+        @Override
+        public ByteBuffer getOutputBuffer(int index) {
+            ByteBuffer buf = ByteBuffer.allocate(18).order(ByteOrder.LITTLE_ENDIAN);
+            for (int i = 0; i < 9; i++) {
+                buf.putShort((short) 8_192);
+            }
+            buf.flip();
+            return buf;
+        }
+
+        @Override public void releaseOutputBuffer(int index, boolean render) { }
+        @Override public int outputSampleRate(int fallback) { return fallback; }
+        @Override public int outputChannelCount(int fallback) { return fallback; }
+        @Override public void stop() { }
+        @Override public void release() { }
+    }
+
+    @Test
+    public void backpressuredDecoderRetriesAfterDrainingAndSubmitsPacket() throws Exception {
+        // Codec rejects the first 3 input dequeues while output drains, then frees slot on attempt 4.
+        RamblerTinyAsrAudio.OpusHeader header =
+                RamblerTinyAsrAudio.parseOpusHead(validOpusHead(1, 0, 16_000));
+        BackpressuredCodec fakeCodec = new BackpressuredCodec(3, 2);
+        byte[] opusPacket = new byte[]{0x11, 0x22, 0x33, 0x44};
+
+        try (RamblerTinyAsrAudio.MediaCodecOpusDecoder decoder =
+                new RamblerTinyAsrAudio.MediaCodecOpusDecoder(header, fakeCodec)) {
+            float[] out = decoder.decodePacket(opusPacket);
+            assertEquals("Packet must be queued once backpressure clears", 1, fakeCodec.queuedPackets.size());
+            assertArrayEquals(opusPacket, fakeCodec.queuedPackets.get(0));
+            assertTrue("Drained PCM samples should be returned", out.length > 0);
+        }
+    }
+
+    @Test
+    public void persistentlyBackpressuredDecoderThrowsIoExceptionInsteadOfDroppingPacket() {
+        RamblerTinyAsrAudio.OpusHeader header =
+                RamblerTinyAsrAudio.parseOpusHead(validOpusHead(1, 0, 16_000));
+        BackpressuredCodec stuckCodec = new BackpressuredCodec(Integer.MAX_VALUE, 0);
+
+        try (RamblerTinyAsrAudio.MediaCodecOpusDecoder decoder =
+                new RamblerTinyAsrAudio.MediaCodecOpusDecoder(header, stuckCodec)) {
+            decoder.decodePacket(new byte[]{1, 2, 3, 4});
+            fail("Expected IOException when decoder remains persistently backpressured");
+        } catch (IOException expected) {
+            assertTrue(expected.getMessage().toLowerCase().contains("backpressured"));
+            assertEquals(0, stuckCodec.queuedPackets.size());
+        }
+    }
+
+    @Test
+    public void persistentlyBackpressuredFlushThrowsIoExceptionInsteadOfSkippingEos() {
+        RamblerTinyAsrAudio.OpusHeader header =
+                RamblerTinyAsrAudio.parseOpusHead(validOpusHead(1, 0, 16_000));
+        BackpressuredCodec stuckCodec = new BackpressuredCodec(Integer.MAX_VALUE, 0);
+
+        try (RamblerTinyAsrAudio.MediaCodecOpusDecoder decoder =
+                new RamblerTinyAsrAudio.MediaCodecOpusDecoder(header, stuckCodec)) {
+            decoder.flush();
+            fail("Expected IOException when EOS cannot be queued during flush");
+        } catch (IOException expected) {
+            assertTrue(expected.getMessage().toLowerCase().contains("backpressured"));
+        }
     }
 }

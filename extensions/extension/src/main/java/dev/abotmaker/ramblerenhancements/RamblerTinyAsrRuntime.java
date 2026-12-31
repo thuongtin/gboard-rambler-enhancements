@@ -460,17 +460,32 @@ public final class RamblerTinyAsrRuntime {
             return;
         }
         if (decoder != null) {
+            boolean flushFailed = false;
             try {
                 float[] tail = decoder.flush();
                 if (tail.length > 0) {
                     RamblerTinyAsrEngine.feed(take, tail);
                 }
-            } catch (Throwable ignored) {
+            } catch (Throwable err) {
+                RamblerLog.w(TAG, "Opus decoder flush failed", err);
+                flushFailed = true;
             } finally {
                 try {
                     decoder.close();
                 } catch (Throwable ignored) {
                 }
+            }
+            if (flushFailed) {
+                boolean finished;
+                synchronized (LOCK) {
+                    job.fail(Problem.NO_AUDIO);
+                    finished = job.session == current && !job.session.has(JobState.PROCESSING);
+                }
+                releasePreviewToGoogle(job, Problem.NO_AUDIO);
+                if (finished) {
+                    MAIN.post(() -> onSessionReady(job.session));
+                }
+                return;
             }
         }
         RamblerTinyAsrEngine.finish(take, outcome -> onJobFinished(job, outcome));

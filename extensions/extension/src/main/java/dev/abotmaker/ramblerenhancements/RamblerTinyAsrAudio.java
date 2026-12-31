@@ -20,6 +20,7 @@ final class RamblerTinyAsrAudio {
     private static final int OGG_PAGE_HEADER = 27;
     private static final long OPUS_SEEK_PREROLL_NS = 80_000_000L;
     private static final long CODEC_DEQUEUE_US = 10_000L;
+    private static final int MAX_INPUT_RETRY_ATTEMPTS = 16;
     private static final int MAX_DRAIN_LOOPS = 64;
 
     private static final byte[] OPUS_HEAD_MAGIC = {'O', 'p', 'u', 's', 'H', 'e', 'a', 'd'};
@@ -327,9 +328,94 @@ final class RamblerTinyAsrAudio {
         }
     }
 
-    /** Android platform Opus decoder backed by {@code MediaCodec} ({@code audio/opus}). */
-    private static final class MediaCodecOpusDecoder implements StreamingDecoder {
+    /** Minimal testable surface over Android {@link MediaCodec}. */
+    interface CodecSurface {
+        int dequeueInputBuffer(long timeoutUs);
+
+        ByteBuffer getInputBuffer(int index);
+
+        void queueInputBuffer(int index, int offset, int size, long ptsUs, int flags);
+
+        int dequeueOutputBuffer(MediaCodec.BufferInfo info, long timeoutUs);
+
+        ByteBuffer getOutputBuffer(int index);
+
+        void releaseOutputBuffer(int index, boolean render);
+
+        int outputSampleRate(int fallback);
+
+        int outputChannelCount(int fallback);
+
+        void stop();
+
+        void release();
+    }
+
+    private static final class PlatformMediaCodec implements CodecSurface {
         private final MediaCodec codec;
+
+        PlatformMediaCodec(MediaCodec codec) {
+            this.codec = codec;
+        }
+
+        @Override
+        public int dequeueInputBuffer(long timeoutUs) {
+            return codec.dequeueInputBuffer(timeoutUs);
+        }
+
+        @Override
+        public ByteBuffer getInputBuffer(int index) {
+            return codec.getInputBuffer(index);
+        }
+
+        @Override
+        public void queueInputBuffer(int index, int offset, int size, long ptsUs, int flags) {
+            codec.queueInputBuffer(index, offset, size, ptsUs, flags);
+        }
+
+        @Override
+        public int dequeueOutputBuffer(MediaCodec.BufferInfo info, long timeoutUs) {
+            return codec.dequeueOutputBuffer(info, timeoutUs);
+        }
+
+        @Override
+        public ByteBuffer getOutputBuffer(int index) {
+            return codec.getOutputBuffer(index);
+        }
+
+        @Override
+        public void releaseOutputBuffer(int index, boolean render) {
+            codec.releaseOutputBuffer(index, render);
+        }
+
+        @Override
+        public int outputSampleRate(int fallback) {
+            MediaFormat outFormat = codec.getOutputFormat();
+            return outFormat.containsKey(MediaFormat.KEY_SAMPLE_RATE)
+                    ? outFormat.getInteger(MediaFormat.KEY_SAMPLE_RATE) : fallback;
+        }
+
+        @Override
+        public int outputChannelCount(int fallback) {
+            MediaFormat outFormat = codec.getOutputFormat();
+            return outFormat.containsKey(MediaFormat.KEY_CHANNEL_COUNT)
+                    ? outFormat.getInteger(MediaFormat.KEY_CHANNEL_COUNT) : fallback;
+        }
+
+        @Override
+        public void stop() {
+            codec.stop();
+        }
+
+        @Override
+        public void release() {
+            codec.release();
+        }
+    }
+
+    /** Android platform Opus decoder backed by {@code MediaCodec} ({@code audio/opus}). */
+    static final class MediaCodecOpusDecoder implements StreamingDecoder {
+        private final CodecSurface codec;
         private Pcm16To16kMono resampler;
         private int channels;
         private final int preSkip;
@@ -338,9 +424,17 @@ final class RamblerTinyAsrAudio {
         private boolean closed;
 
         MediaCodecOpusDecoder(OpusHeader header) throws IOException {
+            this(header, createPlatformCodec(header));
+        }
+
+        MediaCodecOpusDecoder(OpusHeader header, CodecSurface codec) {
             this.channels = header.channels;
             this.preSkip = header.preSkip;
             this.resampler = new Pcm16To16kMono(OPUS_SAMPLE_RATE, header.channels, header.preSkip);
+            this.codec = codec;
+        }
+
+        private static CodecSurface createPlatformCodec(OpusHeader header) throws IOException {
             MediaCodec created = MediaCodec.createDecoderByType(MediaFormat.MIMETYPE_AUDIO_OPUS);
             try {
                 MediaFormat format = MediaFormat.createAudioFormat(
@@ -350,7 +444,7 @@ final class RamblerTinyAsrAudio {
                 format.setByteBuffer("csd-2", nativeLongBuffer(OPUS_SEEK_PREROLL_NS));
                 created.configure(format, null, null, 0);
                 created.start();
-                this.codec = created;
+                return new PlatformMediaCodec(created);
             } catch (Throwable err) {
                 try {
                     created.release();
@@ -366,21 +460,20 @@ final class RamblerTinyAsrAudio {
                 return new float[0];
             }
             FloatBufferBuilder out = new FloatBufferBuilder(320);
-            int inputIdx = codec.dequeueInputBuffer(CODEC_DEQUEUE_US);
-            if (inputIdx < 0) {
-                drain(out, false);
-                inputIdx = codec.dequeueInputBuffer(CODEC_DEQUEUE_US * 5);
+            int inputIdx = dequeueInputWithDrain(out, "decode");
+            ByteBuffer inBuf = codec.getInputBuffer(inputIdx);
+            if (inBuf == null) {
+                throw new IOException("Opus decoder returned null input buffer");
             }
-            if (inputIdx >= 0) {
-                ByteBuffer inBuf = codec.getInputBuffer(inputIdx);
-                if (inBuf != null) {
-                    inBuf.clear();
-                    int count = Math.min(inBuf.remaining(), opusPacket.length);
-                    inBuf.put(opusPacket, 0, count);
-                    codec.queueInputBuffer(inputIdx, 0, count, ptsUs, 0);
-                    ptsUs += 20_000L;
-                }
+            inBuf.clear();
+            if (opusPacket.length > inBuf.remaining()) {
+                throw new IOException(
+                        "Opus packet (" + opusPacket.length + " B) exceeds codec buffer ("
+                                + inBuf.remaining() + " B)");
             }
+            inBuf.put(opusPacket, 0, opusPacket.length);
+            codec.queueInputBuffer(inputIdx, 0, opusPacket.length, ptsUs, 0);
+            ptsUs += 20_000L;
             drain(out, false);
             return out.toArray();
         }
@@ -392,14 +485,25 @@ final class RamblerTinyAsrAudio {
             }
             FloatBufferBuilder out = new FloatBufferBuilder(640);
             if (!eosQueued) {
-                int inputIdx = codec.dequeueInputBuffer(CODEC_DEQUEUE_US * 5);
-                if (inputIdx >= 0) {
-                    codec.queueInputBuffer(inputIdx, 0, 0, ptsUs, MediaCodec.BUFFER_FLAG_END_OF_STREAM);
-                    eosQueued = true;
-                }
+                int inputIdx = dequeueInputWithDrain(out, "flush");
+                codec.queueInputBuffer(inputIdx, 0, 0, ptsUs, MediaCodec.BUFFER_FLAG_END_OF_STREAM);
+                eosQueued = true;
             }
             drain(out, eosQueued);
             return out.toArray();
+        }
+
+        private int dequeueInputWithDrain(FloatBufferBuilder out, String phase) throws IOException {
+            for (int attempt = 0; attempt < MAX_INPUT_RETRY_ATTEMPTS; attempt++) {
+                int inputIdx = codec.dequeueInputBuffer(CODEC_DEQUEUE_US);
+                if (inputIdx >= 0) {
+                    return inputIdx;
+                }
+                drain(out, false);
+            }
+            throw new IOException(
+                    "Opus decoder input backpressured during " + phase
+                            + " after " + MAX_INPUT_RETRY_ATTEMPTS + " attempts");
         }
 
         private void drain(FloatBufferBuilder out, boolean untilEos) {
@@ -407,11 +511,8 @@ final class RamblerTinyAsrAudio {
             for (int loop = 0; loop < MAX_DRAIN_LOOPS; loop++) {
                 int outIdx = codec.dequeueOutputBuffer(info, untilEos ? CODEC_DEQUEUE_US : 0L);
                 if (outIdx == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) {
-                    MediaFormat outFormat = codec.getOutputFormat();
-                    int sr = outFormat.containsKey(MediaFormat.KEY_SAMPLE_RATE)
-                            ? outFormat.getInteger(MediaFormat.KEY_SAMPLE_RATE) : OPUS_SAMPLE_RATE;
-                    int ch = outFormat.containsKey(MediaFormat.KEY_CHANNEL_COUNT)
-                            ? outFormat.getInteger(MediaFormat.KEY_CHANNEL_COUNT) : channels;
+                    int sr = codec.outputSampleRate(OPUS_SAMPLE_RATE);
+                    int ch = codec.outputChannelCount(channels);
                     if (sr != OPUS_SAMPLE_RATE || ch != channels) {
                         channels = ch;
                         resampler = new Pcm16To16kMono(sr, ch, preSkip);

@@ -637,6 +637,25 @@ public class RamblerTinyAsrRuntimeTest {
         assertEquals("|Google after decoder error", overlay.shown);
     }
 
+    @Test
+    public void decoderFlushBackpressureTriggersFallbackInsteadOfTruncatedTranscript() {
+        RamblerTinyAsrSettings.writeForDictation(context, true);
+        RamblerTinyAsrSettings.writeFallback(context, true);
+        RamblerTinyAsrAudio.setDecoderFactoryForTesting(header -> new RamblerTinyAsrAudio.StreamingDecoder() {
+            @Override public float[] decodePacket(byte[] opusPacket) { return new float[320]; }
+            @Override public float[] flush() throws java.io.IOException {
+                throw new java.io.IOException("Opus decoder input backpressured during flush");
+            }
+            @Override public void close() { }
+        });
+
+        dictateOnePacket();
+        drainEngine();
+        assertFalse(googleHeard("Complete Google words."));
+        assertEquals("Complete Google words.", keyboard.inserted);
+        assertEquals("NO_AUDIO", RamblerTinyAsrSettings.readOutcomeCode(context));
+    }
+
     private static String collectAllText(android.view.View view) {
         StringBuilder sb = new StringBuilder();
         if (view instanceof TextView) {
