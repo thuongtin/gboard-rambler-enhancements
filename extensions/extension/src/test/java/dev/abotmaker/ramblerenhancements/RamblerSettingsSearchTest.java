@@ -518,6 +518,21 @@ public class RamblerSettingsSearchTest {
         assertEquals(RamblerGeminiTranscriptPage.KEY_DICTATION, result.matches.get(0).entry.key);
     }
 
+    @Test
+    public void multiWordQueryWithStopWordsStillFindsSingleRemainingContentToken() {
+        RamblerMuseStatsBridge.setBackendForTesting(new FakeWords("Kubernetes"));
+        RamblerEnhancementsActivity hub = openPage(null);
+        try {
+            RamblerSettingsSearch.Match found = byKey(hub, "please Kubernetes", "stored_words");
+            assertTrue(found.shown, found.shown.contains("Kubernetes"));
+            assertFalse(hub.searchForTesting("please Kubernetes").exact);
+            assertTrue(hub.searchForTesting("xqzvwk").matches.isEmpty());
+            assertTrue(hub.searchForTesting("please xqzvwk").matches.isEmpty());
+        } finally {
+            hub.finish();
+        }
+    }
+
     private static boolean isOnScreen(View view) {
         for (View v = view; v != null; v = v.getParent() instanceof View ? (View) v.getParent() : null) {
             if (v.getVisibility() != View.VISIBLE) {
