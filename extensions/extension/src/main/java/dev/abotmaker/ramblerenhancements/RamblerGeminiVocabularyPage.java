@@ -10,7 +10,6 @@ import android.text.TextWatcher;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.ViewGroup;
-import android.widget.CheckBox;
 import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
@@ -94,7 +93,7 @@ final class RamblerGeminiVocabularyPage {
         for (int i = 0; i < labels.length; i++) {
             labels[i] = RamblerGeminiLanguages.label(activity, choices.get(i));
         }
-        new AlertDialog.Builder(activity)
+        RamblerUiKit.showM3Dialog(new AlertDialog.Builder(activity)
                 .setTitle(RamblerText.get(activity, R.string.rambler_gt_language_title))
                 .setSingleChoiceItems(labels, choices.indexOf(current), (dialog, which) -> {
                     RamblerGeminiTranscriptSettings.writeLanguage(activity, choices.get(which));
@@ -102,7 +101,7 @@ final class RamblerGeminiVocabularyPage {
                     activity.refreshUiPreservingScroll();
                 })
                 .setNegativeButton(RamblerText.get(activity, R.string.rambler_common_cancel), null)
-                .show();
+                .create());
     }
 
     // ---- Import, export, clear ----
@@ -212,11 +211,11 @@ final class RamblerGeminiVocabularyPage {
             }
         });
         rebuild[0].run();
-        new AlertDialog.Builder(activity)
+        RamblerUiKit.showM3Dialog(new AlertDialog.Builder(activity)
                 .setTitle(text(R.string.rambler_gv_terms_title))
                 .setView(root)
                 .setPositiveButton(text(R.string.rambler_common_done), null)
-                .show();
+                .create());
     }
 
     private void fillTerms(LinearLayout list, String query,
@@ -290,11 +289,12 @@ final class RamblerGeminiVocabularyPage {
         form.addView(spellings, wrap());
         form.addView(label(RamblerText.format(activity, R.string.rambler_gv_spellings_help,
                 RamblerGeminiVocabulary.MAX_SOUNDS_LIKE), 12, pal.secondary), wrap());
-        CheckBox enabled = new CheckBox(activity);
-        enabled.setText(text(R.string.rambler_prod_enabled_checkbox));
-        enabled.setTextColor(pal.primary);
-        enabled.setChecked(existing == null || existing.enabled);
-        form.addView(enabled, wrap());
+        RamblerUiKit.DialogSwitchRow enabled = RamblerUiKit.createDialogSwitchRow(
+                activity, text(R.string.rambler_prod_enabled_checkbox),
+                existing == null || existing.enabled, null);
+        LinearLayout.LayoutParams enabledParams = wrap();
+        enabledParams.topMargin = dp(12);
+        form.addView(enabled.view, enabledParams);
 
         ScrollView scroll = new ScrollView(activity);
         scroll.addView(form, wrap());
@@ -329,7 +329,7 @@ final class RamblerGeminiVocabularyPage {
                         term.requestFocus();
                     }
                 }));
-        dialog.show();
+        RamblerUiKit.showM3Dialog(dialog);
     }
 
     private String describe(SaveResult result) {
@@ -355,7 +355,7 @@ final class RamblerGeminiVocabularyPage {
         field.setSingleLine(true);
         field.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
         field.setText(value);
-        return field;
+        return RamblerUiKit.styleInput(activity, field);
     }
 
     private TextView fieldLabel(int id, RamblerWaveformDialogs.Palette pal) {
