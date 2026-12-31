@@ -656,6 +656,70 @@ public class RamblerTinyAsrRuntimeTest {
         assertEquals("NO_AUDIO", RamblerTinyAsrSettings.readOutcomeCode(context));
     }
 
+    @Test
+    public void tinyAsrPageExposesTrySandboxAndStyledM3Dialogs() {
+        Intent intent = new Intent(context, RamblerEnhancementsActivity.class);
+        intent.putExtra(RamblerEnhancementsActivity.EXTRA_SECTION,
+                RamblerEnhancementsActivity.SECTION_TINYASR);
+        ActivityController<RamblerEnhancementsActivity> ctrl =
+                Robolectric.buildActivity(RamblerEnhancementsActivity.class, intent).setup();
+        RamblerEnhancementsActivity page = ctrl.get();
+        try {
+            android.view.View root = page.findViewById(android.R.id.content);
+            android.view.View tryBtn = root.findViewWithTag("topbar_try_sandbox_btn");
+            android.view.View drawer = root.findViewWithTag("subpage_sandbox_drawer");
+            assertNotNull("TinyASR subpage should expose Try sandbox button", tryBtn);
+            assertNotNull("TinyASR subpage should attach sandbox drawer", drawer);
+            assertEquals(android.view.View.GONE, drawer.getVisibility());
+
+            tryBtn.performClick();
+            assertEquals(android.view.View.VISIBLE, drawer.getVisibility());
+
+            android.view.View browseRow = page.findRegisteredRowForTesting(
+                    RamblerTinyAsrPage.KEY_BROWSE_PACKS);
+            assertNotNull(browseRow);
+            browseRow.performClick();
+            android.app.AlertDialog browseDialog =
+                    org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog();
+            assertNotNull("All-packs dialog should open", browseDialog);
+            assertTrue(browseDialog.isShowing());
+            android.widget.EditText search = findFirstEditText(
+                    browseDialog.getWindow().getDecorView());
+            assertNotNull("All-packs dialog should contain a search EditText", search);
+            assertNotNull("All-packs search input should use M3 styleInput background",
+                    search.getBackground());
+            browseDialog.dismiss();
+
+            android.view.View langRow = page.findRegisteredRowForTesting(
+                    RamblerTinyAsrPage.KEY_LANGUAGE);
+            assertNotNull(langRow);
+            langRow.performClick();
+            android.app.AlertDialog langDialog =
+                    org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog();
+            assertNotNull("Language picker M3 dialog should open", langDialog);
+            assertTrue(langDialog.isShowing());
+            langDialog.dismiss();
+        } finally {
+            ctrl.pause().stop().destroy();
+        }
+    }
+
+    private static android.widget.EditText findFirstEditText(android.view.View view) {
+        if (view instanceof android.widget.EditText) {
+            return (android.widget.EditText) view;
+        }
+        if (view instanceof android.view.ViewGroup) {
+            android.view.ViewGroup group = (android.view.ViewGroup) view;
+            for (int i = 0; i < group.getChildCount(); i++) {
+                android.widget.EditText found = findFirstEditText(group.getChildAt(i));
+                if (found != null) {
+                    return found;
+                }
+            }
+        }
+        return null;
+    }
+
     private static String collectAllText(android.view.View view) {
         StringBuilder sb = new StringBuilder();
         if (view instanceof TextView) {

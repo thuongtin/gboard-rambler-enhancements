@@ -3,6 +3,7 @@ package dev.abotmaker.ramblerenhancements;
 import android.app.AlertDialog;
 import android.graphics.Typeface;
 import android.text.Editable;
+import android.text.InputType;
 import android.text.TextWatcher;
 import android.util.TypedValue;
 import android.view.View;
@@ -238,50 +239,61 @@ final class RamblerTinyAsrPage {
         String badge = formatPackBadge(status);
         activity.addGroupRow(
                 group, rowKey, title, summary, badge, true,
-                () -> handlePackTap(pack, status));
+                () -> handlePackTap(pack, status, null));
     }
 
     private void handlePackTap(
-            RamblerTinyAsrModels.Pack pack, RamblerTinyAsrModels.PackStatus status) {
+            RamblerTinyAsrModels.Pack pack,
+            RamblerTinyAsrModels.PackStatus status,
+            Runnable onChanged) {
         if (status.state == RamblerTinyAsrModels.State.DOWNLOADING
                 || status.state == RamblerTinyAsrModels.State.VERIFYING) {
             RamblerTinyAsrModels.cancelDownload(pack.id);
             activity.refreshUiPreservingScroll();
+            if (onChanged != null) {
+                onChanged.run();
+            }
             return;
         }
         if (status.state == RamblerTinyAsrModels.State.INSTALLED) {
-            new AlertDialog.Builder(activity)
+            RamblerUiKit.showM3Dialog(new AlertDialog.Builder(activity)
                     .setTitle(packTitle(pack))
                     .setMessage(RamblerText.format(
                             activity,
                             R.string.rambler_ta_delete_pack_message,
                             RamblerTinyAsrModels.formatBytes(status.diskBytes)))
-                    .setPositiveButton(R.string.rambler_ta_action_delete, (d, w) -> {
+                    .setPositiveButton(text(R.string.rambler_ta_action_delete), (d, w) -> {
                         RamblerTinyAsrModels.deletePack(activity, pack.id);
                         activity.refreshUiPreservingScroll();
+                        if (onChanged != null) {
+                            onChanged.run();
+                        }
                     })
-                    .setNegativeButton(android.R.string.cancel, null)
-                    .show();
+                    .setNegativeButton(text(R.string.rambler_common_cancel), null)
+                    .create());
             return;
         }
         RamblerTinyAsrModels.startDownload(activity, pack.id);
         activity.refreshUiPreservingScroll();
+        if (onChanged != null) {
+            onChanged.run();
+        }
     }
 
     private void confirmDeleteAll() {
         long bytes = RamblerTinyAsrModels.totalDiskBytes(activity);
-        new AlertDialog.Builder(activity)
+        RamblerUiKit.showM3Dialog(new AlertDialog.Builder(activity)
                 .setTitle(text(R.string.rambler_ta_delete_all_title))
                 .setMessage(RamblerText.format(
                         activity,
                         R.string.rambler_ta_delete_all_message,
                         RamblerTinyAsrModels.formatBytes(bytes)))
-                .setPositiveButton(R.string.rambler_ta_action_delete, (d, w) -> {
+                .setPositiveButton(text(R.string.rambler_ta_action_delete), (d, w) -> {
                     RamblerTinyAsrModels.deleteAll(activity);
                     activity.refreshUiPreservingScroll();
                 })
-                .setNegativeButton(android.R.string.cancel, null)
-                .show();
+                .setNegativeButton(text(R.string.rambler_common_cancel), null)
+                .create());
     }
 
     private void showAllPacksDialog() {
@@ -289,13 +301,13 @@ final class RamblerTinyAsrPage {
         LinearLayout root = new LinearLayout(activity);
         root.setOrientation(LinearLayout.VERTICAL);
         int pad = RamblerUiKit.dp(activity, 16);
-        root.setPadding(pad, RamblerUiKit.dp(activity, 10), pad, pad);
+        root.setPadding(pad, RamblerUiKit.dp(activity, 10), pad, RamblerUiKit.dp(activity, 4));
 
         EditText search = new EditText(activity);
         search.setHint(text(R.string.rambler_ta_browse_search_hint));
         search.setSingleLine(true);
-        search.setTextColor(pal.primary);
-        search.setHintTextColor(pal.secondary);
+        search.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+        RamblerUiKit.styleInput(activity, search);
         root.addView(search, wrap());
 
         ScrollView scroll = new ScrollView(activity);
@@ -310,7 +322,7 @@ final class RamblerTinyAsrPage {
         AlertDialog dialog = new AlertDialog.Builder(activity)
                 .setTitle(text(R.string.rambler_ta_browse_title))
                 .setView(root)
-                .setNegativeButton(android.R.string.ok, null)
+                .setPositiveButton(text(R.string.rambler_common_done), null)
                 .create();
 
         final Runnable[] render = new Runnable[1];
@@ -326,8 +338,10 @@ final class RamblerTinyAsrPage {
                 LinearLayout row = new LinearLayout(activity);
                 row.setOrientation(LinearLayout.VERTICAL);
                 row.setPadding(
-                        RamblerUiKit.dp(activity, 8), RamblerUiKit.dp(activity, 10),
-                        RamblerUiKit.dp(activity, 8), RamblerUiKit.dp(activity, 10));
+                        RamblerUiKit.dp(activity, 12), RamblerUiKit.dp(activity, 9),
+                        RamblerUiKit.dp(activity, 12), RamblerUiKit.dp(activity, 9));
+                row.setBackground(RamblerWaveformDialogs.tileBackground(
+                        activity, st.state == RamblerTinyAsrModels.State.INSTALLED));
                 TextView title = new TextView(activity);
                 title.setText(packTitle(pack) + "  [" + formatPackBadge(st) + "]");
                 title.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14.5f);
@@ -341,11 +355,10 @@ final class RamblerTinyAsrPage {
                 sub.setTextColor(pal.secondary);
                 row.addView(sub, wrap());
 
-                row.setOnClickListener(v -> {
-                    handlePackTap(pack, st);
-                    render[0].run();
-                });
-                listBox.addView(row, wrap());
+                row.setOnClickListener(v -> handlePackTap(pack, st, render[0]));
+                LinearLayout.LayoutParams rowLp = wrap();
+                rowLp.bottomMargin = RamblerUiKit.dp(activity, 6);
+                listBox.addView(row, rowLp);
             }
         };
 
@@ -364,7 +377,7 @@ final class RamblerTinyAsrPage {
             }
         });
         render[0].run();
-        dialog.show();
+        RamblerUiKit.showM3Dialog(dialog);
     }
 
     private void showLanguagePicker() {
@@ -385,7 +398,7 @@ final class RamblerTinyAsrPage {
         }
         String current = RamblerTinyAsrSettings.readLanguage(activity);
         int checked = Math.max(0, values.indexOf(current));
-        new AlertDialog.Builder(activity)
+        RamblerUiKit.showM3Dialog(new AlertDialog.Builder(activity)
                 .setTitle(text(R.string.rambler_gt_language_title))
                 .setSingleChoiceItems(
                         labels.toArray(new String[0]),
@@ -400,8 +413,8 @@ final class RamblerTinyAsrPage {
                             dialog.dismiss();
                             activity.refreshUiPreservingScroll();
                         })
-                .setNegativeButton(android.R.string.cancel, null)
-                .show();
+                .setNegativeButton(text(R.string.rambler_common_cancel), null)
+                .create());
     }
 
     private LinearLayout waitCard() {
