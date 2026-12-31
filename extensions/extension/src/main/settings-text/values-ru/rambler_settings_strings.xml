@@ -1376,4 +1376,16 @@
     <string name="rambler_pause_peek_summary">Показывать последние сказанные слова (или число слов, если включён предпросмотр) на панели паузы.</string>
     <string name="rambler_pause_peek_sample_status">Пауза · 00:24</string>
     <string name="rambler_pause_peek_sample_tail">…добавим резервный вариант до пятницы</string>
+    <string name="rambler_prod_sec_gestures">Жесты</string>
+    <string name="rambler_prod_scrubber_title">Прокрутка Backspace</string>
+    <string name="rambler_prod_scrubber_summary">Удерживайте Backspace, тяните влево, чтобы выделить текст, и вправо, чтобы снять выделение. Текст удаляется только когда вы отпускаете палец.</string>
+    <string name="rambler_cat_scrubber_summary">Тяните от Backspace, чтобы выделить и удалить текст</string>
+    <string name="rambler_prod_scrubber_trigger_title">Активация</string>
+    <string name="rambler_prod_scrubber_trigger_summary">Свайп сохраняет обычный повтор удаления Gboard при удержании.</string>
+    <string name="rambler_prod_scrubber_trigger_hold">Удержание</string>
+    <string name="rambler_prod_scrubber_trigger_swipe">Свайп влево</string>
+    <string name="rambler_prod_scrubber_unit_title">Шаг</string>
+    <string name="rambler_prod_scrubber_unit_summary">Сколько текста выделяет одно деление линейки.</string>
+    <string name="rambler_prod_scrubber_unit_character">Символ</string>
+    <string name="rambler_prod_scrubber_unit_word">Слово</string>
 </resources>

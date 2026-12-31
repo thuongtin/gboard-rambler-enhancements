@@ -1504,6 +1504,25 @@ public final class RamblerEnhancementsTest {
         assertTrue(RamblerBackupManager.importJson(context, backup).success);
         assertFalse(RamblerEnhancementsSettings.readToolbarButtonEnabled(context));
 
+        RamblerEnhancementsSettings.writeBackspaceScrubberEnabled(context, true);
+        RamblerEnhancementsSettings.writeBackspaceScrubberTrigger(
+                context, RamblerEnhancementsSettings.BACKSPACE_SCRUBBER_TRIGGER_SWIPE);
+        RamblerEnhancementsSettings.writeBackspaceScrubberUnit(
+                context, RamblerEnhancementsSettings.BACKSPACE_SCRUBBER_UNIT_WORD);
+        String scrubberBackup = RamblerBackupManager.exportJson(context);
+        assertTrue(scrubberBackup.contains("\"backspaceScrubberEnabled\": true"));
+        RamblerEnhancementsSettings.writeBackspaceScrubberEnabled(context, false);
+        RamblerEnhancementsSettings.writeBackspaceScrubberTrigger(
+                context, RamblerEnhancementsSettings.BACKSPACE_SCRUBBER_TRIGGER_HOLD);
+        RamblerEnhancementsSettings.writeBackspaceScrubberUnit(
+                context, RamblerEnhancementsSettings.BACKSPACE_SCRUBBER_UNIT_CHARACTER);
+        assertTrue(RamblerBackupManager.importJson(context, scrubberBackup).success);
+        assertTrue(RamblerEnhancementsSettings.readBackspaceScrubberEnabled(context));
+        assertEquals(RamblerEnhancementsSettings.BACKSPACE_SCRUBBER_TRIGGER_SWIPE,
+                RamblerEnhancementsSettings.readBackspaceScrubberTrigger(context));
+        assertEquals(RamblerEnhancementsSettings.BACKSPACE_SCRUBBER_UNIT_WORD,
+                RamblerEnhancementsSettings.readBackspaceScrubberUnit(context));
+
         // Quick Actions toolbar access point token & icon helpers.
         List<String> withQuick = RamblerToolbarAccessPoint.appendToken(
                 Arrays.asList("clipboard", "translate"),

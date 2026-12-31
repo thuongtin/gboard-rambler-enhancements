@@ -211,6 +211,39 @@ final class RamblerDictationHaptics {
     }
 
     @SuppressWarnings("deprecation")
+    /**
+     * The tick for one Backspace Scrubber step. It is keyboard feedback rather than a dictation
+     * cue, so it follows the system touch feedback setting and not the dictation haptics switch.
+     */
+    static void playScrubberDetent(Context context) {
+        try {
+            if (context == null || !isSystemTouchFeedbackEnabled(context)) {
+                return;
+            }
+            CueObserver observer = observerForTesting;
+            if (observer != null) {
+                observer.onCue(Cue.DETENT);
+            }
+            if (context.checkSelfPermission(Manifest.permission.VIBRATE)
+                    != PackageManager.PERMISSION_GRANTED) {
+                return;
+            }
+            Vibrator vibrator = resolveVibrator(context);
+            if (vibrator == null || !vibrator.hasVibrator()) {
+                return;
+            }
+            VibrationEffect effect = buildEffect(vibrator, Cue.DETENT);
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                vibrator.vibrate(effect,
+                        VibrationAttributes.createForUsage(VibrationAttributes.USAGE_TOUCH));
+            } else {
+                vibrator.vibrate(effect);
+            }
+        } catch (Throwable ignored) {
+            // Haptic feedback is optional and must never interrupt typing.
+        }
+    }
+
     private static boolean isSystemTouchFeedbackEnabled(Context context) {
         try {
             if (Settings.System.getInt(context.getContentResolver(),

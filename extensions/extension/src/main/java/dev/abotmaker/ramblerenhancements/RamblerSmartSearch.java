@@ -124,6 +124,13 @@ final class RamblerSmartSearch {
                     "空白鍵", "空格", "長按", "按住說話", "手勢", "滑動", "鎖定"),
 
             new Intent(
+                    new String[]{"backspace_scrubber", "backspace_scrubber_trigger",
+                            "backspace_scrubber_unit"},
+                    "backspace", "delete text", "erase", "scrubber", "swipe to delete",
+                    "удален", "стерет", "стиран", "видален", "стерти",
+                    "бэкспейс", "刪除", "退格"),
+
+            new Intent(
                     new String[]{"live_transcription_preview", "live_preview_style",
                             "live_preview_lines", "live_preview_active_badges"},
                     "live preview", "see words", "while talking", "while speaking", "as i talk",

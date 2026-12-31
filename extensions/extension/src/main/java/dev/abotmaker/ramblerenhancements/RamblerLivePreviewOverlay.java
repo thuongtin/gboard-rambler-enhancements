@@ -277,7 +277,7 @@ final class RamblerLivePreviewOverlay {
         }
     }
 
-    private static boolean isShowing() {
+    static boolean isShowing() {
         if (popup != null) {
             return popup.isShowing();
         }

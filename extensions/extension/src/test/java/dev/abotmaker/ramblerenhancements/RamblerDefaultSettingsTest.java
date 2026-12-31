@@ -83,6 +83,11 @@ public class RamblerDefaultSettingsTest {
         assertEquals(RamblerWaveformSettings.DEFAULT_GLOW_LOOK,
                 RamblerWaveformSettings.snapshot(context).getGlowLook());
         assertTrue(RamblerWritingToolsPrompts.readHiddenBuiltInStyles(context).isEmpty());
+        assertFalse(RamblerEnhancementsSettings.readBackspaceScrubberEnabled(context));
+        assertEquals(RamblerEnhancementsSettings.BACKSPACE_SCRUBBER_TRIGGER_HOLD,
+                RamblerEnhancementsSettings.readBackspaceScrubberTrigger(context));
+        assertEquals(RamblerEnhancementsSettings.BACKSPACE_SCRUBBER_UNIT_CHARACTER,
+                RamblerEnhancementsSettings.readBackspaceScrubberUnit(context));
     }
 
     @Test
@@ -170,6 +175,11 @@ public class RamblerDefaultSettingsTest {
         RamblerEnhancementsSettings.writeAutoParallelRetryEnabled(context, true);
         RamblerWaveformSettings.writeTuning(context, "none", 5f, .1f, .1f);
         RamblerWritingToolsPrompts.writeHiddenBuiltInStyles(context, Set.of("rephrase"));
+        RamblerEnhancementsSettings.writeBackspaceScrubberEnabled(context, true);
+        RamblerEnhancementsSettings.writeBackspaceScrubberTrigger(
+                context, RamblerEnhancementsSettings.BACKSPACE_SCRUBBER_TRIGGER_SWIPE);
+        RamblerEnhancementsSettings.writeBackspaceScrubberUnit(
+                context, RamblerEnhancementsSettings.BACKSPACE_SCRUBBER_UNIT_WORD);
     }
 
     private static void click(View view, String text) {

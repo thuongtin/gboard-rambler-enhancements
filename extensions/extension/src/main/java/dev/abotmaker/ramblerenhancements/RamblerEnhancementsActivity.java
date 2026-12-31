@@ -4228,6 +4228,8 @@ public final class RamblerEnhancementsActivity extends Activity {
         searchTriggerRowRef[0].card.setVisibility(searchOn ? View.VISIBLE : View.GONE);
         addGroupToParent(contentContainer, actionsGroup);
 
+        addBackspaceScrubberGroup();
+
         // Group 2: Search bars
         addSectionHeader(contentContainer, RamblerText.get(this, R.string.rambler_prod_sec_search_bars));
         LinearLayout searchBarsGroup = RamblerUiKit.createCardGroup(this, true);
@@ -4610,6 +4612,103 @@ public final class RamblerEnhancementsActivity extends Activity {
                 RamblerText.get(this, R.string.rambler_adv_templates_summary),
                 () -> RamblerEnhancementsSettings.readDynamicTemplatesEnabled(this) ? 1 : 0,
                 body);
+    }
+
+    private static final String[] BACKSPACE_TRIGGER_VALUES = {
+            RamblerEnhancementsSettings.BACKSPACE_SCRUBBER_TRIGGER_HOLD,
+            RamblerEnhancementsSettings.BACKSPACE_SCRUBBER_TRIGGER_SWIPE
+    };
+    private static final int[] BACKSPACE_TRIGGER_LABEL_RES = {
+            R.string.rambler_prod_scrubber_trigger_hold,
+            R.string.rambler_prod_scrubber_trigger_swipe
+    };
+    private static final String[] BACKSPACE_UNIT_VALUES = {
+            RamblerEnhancementsSettings.BACKSPACE_SCRUBBER_UNIT_CHARACTER,
+            RamblerEnhancementsSettings.BACKSPACE_SCRUBBER_UNIT_WORD
+    };
+    private static final int[] BACKSPACE_UNIT_LABEL_RES = {
+            R.string.rambler_prod_scrubber_unit_character,
+            R.string.rambler_prod_scrubber_unit_word
+    };
+
+    private void addBackspaceScrubberGroup() {
+        addSectionHeader(contentContainer, RamblerText.get(this, R.string.rambler_prod_sec_gestures));
+        LinearLayout group = RamblerUiKit.createCardGroup(this, true);
+        boolean enabled = RamblerEnhancementsSettings.readBackspaceScrubberEnabled(this);
+        final View[] children = new View[2];
+        addGroupToggleRow(
+                group,
+                "backspace_scrubber",
+                RamblerText.get(this, R.string.rambler_prod_scrubber_title),
+                null,
+                RamblerText.get(this, R.string.rambler_prod_scrubber_summary),
+                enabled,
+                checked -> {
+                    RamblerEnhancementsSettings.writeBackspaceScrubberEnabled(this, checked);
+                    for (View child : children) {
+                        child.setVisibility(checked ? View.VISIBLE : View.GONE);
+                    }
+                    RamblerUiKit.updateGroupCorners(this, group);
+                });
+        children[0] = buildBackspaceChipCard(
+                "backspace_scrubber_trigger",
+                R.string.rambler_prod_scrubber_trigger_title,
+                R.string.rambler_prod_scrubber_trigger_summary,
+                BACKSPACE_TRIGGER_VALUES,
+                BACKSPACE_TRIGGER_LABEL_RES,
+                RamblerEnhancementsSettings.readBackspaceScrubberTrigger(this),
+                chosen -> RamblerEnhancementsSettings.writeBackspaceScrubberTrigger(this, chosen));
+        children[1] = buildBackspaceChipCard(
+                "backspace_scrubber_unit",
+                R.string.rambler_prod_scrubber_unit_title,
+                R.string.rambler_prod_scrubber_unit_summary,
+                BACKSPACE_UNIT_VALUES,
+                BACKSPACE_UNIT_LABEL_RES,
+                RamblerEnhancementsSettings.readBackspaceScrubberUnit(this),
+                chosen -> RamblerEnhancementsSettings.writeBackspaceScrubberUnit(this, chosen));
+        for (View child : children) {
+            indentSubOption(child);
+            child.setVisibility(enabled ? View.VISIBLE : View.GONE);
+            group.addView(child, matchWrap());
+        }
+        addGroupToParent(contentContainer, group);
+    }
+
+    private LinearLayout buildBackspaceChipCard(
+            String rowKey,
+            int titleRes,
+            int summaryRes,
+            String[] values,
+            int[] labelRes,
+            String current,
+            RamblerUiKit.StringSelectionConsumer onChosen) {
+        RamblerWaveformDialogs.Palette pal = RamblerWaveformDialogs.palette(this);
+        LinearLayout card = new LinearLayout(this);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setPadding(dp(16), dp(13), dp(16), dp(14));
+
+        TextView titleView = new TextView(this);
+        titleView.setText(RamblerText.get(this, titleRes));
+        titleView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
+        titleView.setTypeface(Typeface.DEFAULT_BOLD);
+        titleView.setTextColor(pal.primary);
+        card.addView(titleView, matchWrap());
+
+        TextView descView = new TextView(this);
+        descView.setText(RamblerText.get(this, summaryRes));
+        descView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
+        descView.setTextColor(pal.secondary);
+        LinearLayout.LayoutParams descLp = matchWrap();
+        descLp.topMargin = dp(3);
+        descLp.bottomMargin = dp(10);
+        card.addView(descView, descLp);
+
+        RamblerUiKit.InlineChipGroup chips = RamblerUiKit.createInlineChoiceChips(
+                this, values, resolveTextArray(labelRes), null, current, onChosen);
+        chips.view.setTag(rowKey + "_chips");
+        card.addView(chips.view, matchWrap());
+        registerRowKey(rowKey, card);
+        return card;
     }
 
     private void buildPostAiSection() {

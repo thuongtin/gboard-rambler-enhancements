@@ -238,6 +238,14 @@ public class RamblerSettingsSearchTest {
     }
 
     @Test
+    public void findsTheBackspaceScrubber() {
+        RamblerEnhancementsActivity hub = openPage(null);
+        assertEquals("backspace_scrubber", first(hub, "backspace scrubber").entry.key);
+        assertNotNull(byKey(hub, "backspace", "backspace_scrubber_trigger"));
+        assertNotNull(byKey(hub, "backspace", "backspace_scrubber_unit"));
+    }
+
+    @Test
     public void forgivesSpellingAccentsAndSpaces() {
         RamblerEnhancementsActivity hub = openPage(null);
         assertNotNull(byKey(hub, "autolearn", "auto_learn"));

@@ -1187,7 +1187,18 @@ class RamblerEnhancementsPatchTest {
         val wrappedTouchInvokes = wrappedTouch.implementation!!.instructions
             .filterIsInstance<com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction>()
             .mapNotNull { (it.reference as? com.android.tools.smali.dexlib2.iface.reference.MethodReference)?.name }
-        assertEquals(listOf("onKeyboardTouchEvent", "morpheRamblerStockDispatchTouch"), wrappedTouchInvokes)
+        assertEquals(
+            listOf("onKeyboardTouchEvent", "onKeyboardTouchEvent", "morpheRamblerStockDispatchTouch"),
+            wrappedTouchInvokes,
+        )
+        val wrappedTouchOwners = wrappedTouch.implementation!!.instructions
+            .filterIsInstance<com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction>()
+            .mapNotNull { (it.reference as? com.android.tools.smali.dexlib2.iface.reference.MethodReference)?.definingClass }
+        // Spacebar gets the touch first, the Backspace Scrubber second, stock Gboard last.
+        assertEquals(
+            listOf(SPACEBAR_TRIGGER_TYPE, BACKSPACE_SCRUBBER_TYPE, softKeyboardViewClass.type),
+            wrappedTouchOwners,
+        )
 
         // getInitialKeyboardState is wrapped with 5 registers and delegates to private morpheRamblerStockInitialState.
         val wrappedInit = langPickerClass.methods.single { it.name == "em" }
@@ -1497,7 +1508,7 @@ class RamblerEnhancementsPatchTest {
         applyGboardWuV450ClipboardSelectAllTouchWrapper(skvWuFirst)
         val lpClass = runRamblerSpacebarHook(skvWuFirst)
         val wuFirstBranches = serializeAndVerifyBranches(skvWuFirst)
-        assertEquals(listOf(4 to 3), wuFirstBranches["dispatchTouchEvent"])
+        assertEquals(listOf(4 to 3, 11 to 3), wuFirstBranches["dispatchTouchEvent"])
         assertEquals(listOf(4 to 3), wuFirstBranches["morpheRamblerStockDispatchTouch"])
 
         // Order 2: Rambler Enhancements runs FIRST, GboardWu v4.5.0 runs SECOND.
@@ -1506,7 +1517,7 @@ class RamblerEnhancementsPatchTest {
         applyGboardWuV450ClipboardSelectAllTouchWrapper(skvRamblerFirst)
         val ramblerFirstBranches = serializeAndVerifyBranches(skvRamblerFirst)
         assertEquals(listOf(4 to 3), ramblerFirstBranches["dispatchTouchEvent"])
-        assertEquals(listOf(4 to 3), ramblerFirstBranches["jasondevClipboardStockTouch"])
+        assertEquals(listOf(4 to 3, 11 to 3), ramblerFirstBranches["jasondevClipboardStockTouch"])
 
         // Also verify our hardened getInitialKeyboardState wrapper survives another patch prepending
         // a 3-unit instruction at index 0 (internal `:rambler_stock_initial_state` label shifts cleanly).

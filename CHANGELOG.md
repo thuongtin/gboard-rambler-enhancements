@@ -4,6 +4,8 @@
 
 ### ✨ New Features
 
+* **Gboard - Backspace scrubber:** Hold Backspace, drag left to mark text and back right to unmark it. A preview shows what will go, and nothing is deleted until you lift your finger. You can switch to swiping left from Backspace, or step by whole words
+* **Gboard - How to enable:** The Backspace scrubber is off at first. Turn it on under **Rambler Enhancements -> Voice actions and replacements -> Gestures**
 * **Gboard - Gemini transcript (experimental):** Let Gemini write down what you say instead of Google, with your own Gemini key. Use it for voice typing, for the live preview, or both. If Gemini can't be reached or takes too long, Google's words are used, or nothing is inserted if you prefer that
 * **Gboard - Gemini vocabulary:** Give Gemini up to 1,000 names and terms to spell correctly. Each term can list what it sounds like, for example "or car" for **Orca**, and those spellings are corrected in what Gemini writes. Switch terms off one by one, search them, or bring them in from a `.txt` file
 * **Gboard - Default language for Gemini transcript:** Choose the language you speak, such as English or Tiếng Việt, follow the keyboard, or let Gemini detect it

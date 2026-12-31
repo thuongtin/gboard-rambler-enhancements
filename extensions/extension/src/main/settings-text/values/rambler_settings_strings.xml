@@ -1328,4 +1328,16 @@
     <string name="rambler_pause_peek_summary">Show the last words you said (or word count when live preview is on) inside the paused bar.</string>
     <string name="rambler_pause_peek_sample_status">Paused · 00:24</string>
     <string name="rambler_pause_peek_sample_tail">…roll out the backup option before Friday</string>
+    <string name="rambler_prod_sec_gestures">Gestures</string>
+    <string name="rambler_prod_scrubber_title">Backspace scrubber</string>
+    <string name="rambler_prod_scrubber_summary">Hold Backspace, drag left to mark text and back right to unmark it. Text is deleted only when you lift your finger.</string>
+    <string name="rambler_cat_scrubber_summary">Drag from Backspace to mark and delete text</string>
+    <string name="rambler_prod_scrubber_trigger_title">Activation</string>
+    <string name="rambler_prod_scrubber_trigger_summary">Swipe keeps the Gboard hold-to-repeat delete.</string>
+    <string name="rambler_prod_scrubber_trigger_hold">Hold</string>
+    <string name="rambler_prod_scrubber_trigger_swipe">Swipe left</string>
+    <string name="rambler_prod_scrubber_unit_title">Step size</string>
+    <string name="rambler_prod_scrubber_unit_summary">How much each notch of the ruler marks.</string>
+    <string name="rambler_prod_scrubber_unit_character">Character</string>
+    <string name="rambler_prod_scrubber_unit_word">Word</string>
 </resources>

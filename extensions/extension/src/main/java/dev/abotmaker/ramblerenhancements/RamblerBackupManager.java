@@ -131,6 +131,12 @@ public final class RamblerBackupManager {
                     RamblerEnhancementsSettings.readSpacebarLongPressMode(context));
             behavior.put("spacebarGesturesEnabled",
                     RamblerEnhancementsSettings.readSpacebarGesturesEnabled(context));
+            behavior.put("backspaceScrubberEnabled",
+                    RamblerEnhancementsSettings.readBackspaceScrubberEnabled(context));
+            behavior.put("backspaceScrubberTrigger",
+                    RamblerEnhancementsSettings.readBackspaceScrubberTrigger(context));
+            behavior.put("backspaceScrubberUnit",
+                    RamblerEnhancementsSettings.readBackspaceScrubberUnit(context));
             behavior.put("voiceTranslateEnabled",
                     RamblerEnhancementsSettings.readVoiceTranslateEnabled(context));
             behavior.put("voiceTranslateDefaultLang",
@@ -494,6 +500,21 @@ public final class RamblerBackupManager {
                             behavior.optBoolean(
                                     "spacebarGesturesEnabled",
                                     RamblerEnhancementsSettings.DEFAULT_SPACEBAR_GESTURES_ENABLED));
+                }
+                if (behavior.has("backspaceScrubberEnabled")) {
+                    RamblerEnhancementsSettings.writeBackspaceScrubberEnabled(
+                            context,
+                            behavior.optBoolean(
+                                    "backspaceScrubberEnabled",
+                                    RamblerEnhancementsSettings.DEFAULT_BACKSPACE_SCRUBBER_ENABLED));
+                }
+                if (behavior.has("backspaceScrubberTrigger")) {
+                    RamblerEnhancementsSettings.writeBackspaceScrubberTrigger(
+                            context, behavior.optString("backspaceScrubberTrigger", ""));
+                }
+                if (behavior.has("backspaceScrubberUnit")) {
+                    RamblerEnhancementsSettings.writeBackspaceScrubberUnit(
+                            context, behavior.optString("backspaceScrubberUnit", ""));
                 }
                 if (behavior.has("voiceTranslateEnabled")) {
                     RamblerEnhancementsSettings.writeVoiceTranslateEnabled(
