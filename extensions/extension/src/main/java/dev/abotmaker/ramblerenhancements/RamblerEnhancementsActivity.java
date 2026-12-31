@@ -5743,9 +5743,9 @@ public final class RamblerEnhancementsActivity extends Activity {
             int shown = 0;
             String unknownApp = RamblerText.get(this, R.string.rambler_prod_history_unknown_app);
 
-            long nowMs = System.currentTimeMillis();
+            long nowMs = RamblerDictationStats.currentWallTimeMs();
             int todayDay = calendarDayOrdinal(nowMs);
-            int yesterdayDay = todayDay - 1;
+            int yesterdayDay = yesterdayCalendarDayOrdinal(nowMs);
             String lastGroupBucket = null;
 
             for (int idx = 0; idx < entries.size(); idx++) {
@@ -5826,8 +5826,8 @@ public final class RamblerEnhancementsActivity extends Activity {
                 }
 
                 TextView meta = new TextView(this);
-                boolean isTodayOrYest = entry.timestampMs > 0L
-                        && calendarDayOrdinal(entry.timestampMs) >= yesterdayDay;
+                int metaDay = entry.timestampMs > 0L ? calendarDayOrdinal(entry.timestampMs) : -1;
+                boolean isTodayOrYest = metaDay == todayDay || metaDay == yesterdayDay;
                 String ts = entry.timestampMs > 0
                         ? (isTodayOrYest
                                 ? timeOnlyFmt.format(new Date(entry.timestampMs))
@@ -6210,6 +6210,13 @@ public final class RamblerEnhancementsActivity extends Activity {
     private static int calendarDayOrdinal(long wallMs) {
         Calendar cal = Calendar.getInstance();
         cal.setTimeInMillis(wallMs);
+        return cal.get(Calendar.YEAR) * 1000 + cal.get(Calendar.DAY_OF_YEAR);
+    }
+
+    private static int yesterdayCalendarDayOrdinal(long nowWallMs) {
+        Calendar cal = Calendar.getInstance();
+        cal.setTimeInMillis(nowWallMs);
+        cal.add(Calendar.DAY_OF_YEAR, -1);
         return cal.get(Calendar.YEAR) * 1000 + cal.get(Calendar.DAY_OF_YEAR);
     }
 

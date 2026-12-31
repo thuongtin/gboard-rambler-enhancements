@@ -146,6 +146,8 @@ public final class RamblerDictationStats {
         public final long todaySessions;
         public final long firstRecordedMs;
         public final Map<String, Long> dailyWords;
+        public final int streakDays;
+        public final String streakLastDayKey;
 
         public StatsSnapshot(
                 long totalWords,
@@ -162,7 +164,7 @@ public final class RamblerDictationStats {
                 long firstRecordedMs) {
             this(totalWords, totalSessions, timedWords, totalSpeakingMs, totalLatencyMs,
                     latencySamples, lastLatencyMs, bestWpm, todayKey, todayWords, todaySessions,
-                    firstRecordedMs, null);
+                    firstRecordedMs, null, 0, "");
         }
 
         public StatsSnapshot(
@@ -179,6 +181,27 @@ public final class RamblerDictationStats {
                 long todaySessions,
                 long firstRecordedMs,
                 Map<String, Long> dailyWords) {
+            this(totalWords, totalSessions, timedWords, totalSpeakingMs, totalLatencyMs,
+                    latencySamples, lastLatencyMs, bestWpm, todayKey, todayWords, todaySessions,
+                    firstRecordedMs, dailyWords, 0, "");
+        }
+
+        public StatsSnapshot(
+                long totalWords,
+                long totalSessions,
+                long timedWords,
+                long totalSpeakingMs,
+                long totalLatencyMs,
+                long latencySamples,
+                long lastLatencyMs,
+                int bestWpm,
+                String todayKey,
+                long todayWords,
+                long todaySessions,
+                long firstRecordedMs,
+                Map<String, Long> dailyWords,
+                int streakDays,
+                String streakLastDayKey) {
             this.totalWords = Math.max(0L, totalWords);
             this.totalSessions = Math.max(0L, totalSessions);
             this.timedWords = Math.max(0L, timedWords);
@@ -204,10 +227,33 @@ public final class RamblerDictationStats {
                 copy.put(this.todayKey, this.todayWords);
             }
             this.dailyWords = Collections.unmodifiableMap(copy);
+
+            int resolvedStreak = Math.max(0, streakDays);
+            String resolvedStreakLast = streakLastDayKey == null ? "" : streakLastDayKey.trim();
+            if ((resolvedStreak <= 0 || resolvedStreakLast.isEmpty()) && !this.dailyWords.isEmpty()) {
+                String latest = "";
+                for (String k : this.dailyWords.keySet()) {
+                    if (k.compareTo(latest) > 0) {
+                        latest = k;
+                    }
+                }
+                if (!latest.isEmpty()) {
+                    int count = 0;
+                    String cursor = latest;
+                    while (!cursor.isEmpty() && hasRecordedWords(this.dailyWords, cursor)) {
+                        count++;
+                        cursor = addCalendarDaysToDayKey(cursor, -1);
+                    }
+                    resolvedStreak = count;
+                    resolvedStreakLast = latest;
+                }
+            }
+            this.streakDays = resolvedStreak;
+            this.streakLastDayKey = resolvedStreak > 0 ? resolvedStreakLast : "";
         }
 
         public static StatsSnapshot empty() {
-            return new StatsSnapshot(0L, 0L, 0L, 0L, 0L, 0L, 0L, 0, "", 0L, 0L, 0L, null);
+            return new StatsSnapshot(0L, 0L, 0L, 0L, 0L, 0L, 0L, 0, "", 0L, 0L, 0L, null, 0, "");
         }
 
         /** Returns the last 7 calendar days (oldest first, today last) with word counts. */
@@ -239,24 +285,35 @@ public final class RamblerDictationStats {
 
         /** Returns consecutive active days ending today (or yesterday if nothing today yet). */
         public int activeStreakDays(long nowWallMs) {
-            SimpleDateFormat keyFmt = new SimpleDateFormat("yyyyMMdd", Locale.US);
-            Calendar cal = Calendar.getInstance();
-            cal.setTimeInMillis(nowWallMs);
-            cal.set(Calendar.HOUR_OF_DAY, 12);
-            cal.set(Calendar.MINUTE, 0);
-            cal.set(Calendar.SECOND, 0);
-            cal.set(Calendar.MILLISECOND, 0);
+            String todayKeyNow = formatDayKey(nowWallMs);
+            String yesterdayKeyNow = addCalendarDaysToDayKey(todayKeyNow, -1);
+            if (streakDays > 0 && !streakLastDayKey.isEmpty()) {
+                if (streakLastDayKey.equals(todayKeyNow)
+                        || streakLastDayKey.equals(yesterdayKeyNow)) {
+                    return streakDays;
+                }
+                if (streakLastDayKey.compareTo(todayKeyNow) > 0) {
+                    return streakFromDailyWords(todayKeyNow, yesterdayKeyNow);
+                }
+                return 0;
+            }
+            return streakFromDailyWords(todayKeyNow, yesterdayKeyNow);
+        }
+
+        private int streakFromDailyWords(String todayKeyNow, String yesterdayKeyNow) {
+            String cursor = hasRecordedWords(dailyWords, todayKeyNow)
+                    || (todayKeyNow.equals(todayKey) && todayWords > 0L)
+                    ? todayKeyNow
+                    : yesterdayKeyNow;
             int streak = 0;
-            for (int i = 0; i < 14; i++) {
-                String key = keyFmt.format(cal.getTime());
-                Long v = dailyWords.get(key);
-                long words = v == null ? (key.equals(todayKey) ? todayWords : 0L) : v.longValue();
-                if (words > 0L) {
-                    streak++;
-                } else if (i > 0) {
+            while (!cursor.isEmpty()) {
+                Long v = dailyWords.get(cursor);
+                long words = v == null ? (cursor.equals(todayKey) ? todayWords : 0L) : v.longValue();
+                if (words <= 0L) {
                     break;
                 }
-                cal.add(Calendar.DAY_OF_YEAR, -1);
+                streak++;
+                cursor = addCalendarDaysToDayKey(cursor, -1);
             }
             return streak;
         }
@@ -729,6 +786,30 @@ public final class RamblerDictationStats {
                     nextDaily.remove(oldest);
                 }
 
+                int newStreakDays;
+                String newStreakLastDayKey;
+                if (prev.streakDays <= 0 || prev.streakLastDayKey.isEmpty()) {
+                    newStreakDays = 1;
+                    newStreakLastDayKey = dayKey;
+                } else if (dayKey.equals(prev.streakLastDayKey)) {
+                    newStreakDays = prev.streakDays;
+                    newStreakLastDayKey = prev.streakLastDayKey;
+                } else if (dayKey.compareTo(prev.streakLastDayKey) < 0) {
+                    newStreakDays = prev.streakDays;
+                    newStreakLastDayKey = prev.streakLastDayKey;
+                    String beforeStart = addCalendarDaysToDayKey(newStreakLastDayKey, -newStreakDays);
+                    while (!beforeStart.isEmpty() && hasRecordedWords(nextDaily, beforeStart)) {
+                        newStreakDays++;
+                        beforeStart = addCalendarDaysToDayKey(newStreakLastDayKey, -newStreakDays);
+                    }
+                } else if (dayKey.equals(addCalendarDaysToDayKey(prev.streakLastDayKey, 1))) {
+                    newStreakDays = prev.streakDays + 1;
+                    newStreakLastDayKey = dayKey;
+                } else {
+                    newStreakDays = 1;
+                    newStreakLastDayKey = dayKey;
+                }
+
                 StatsSnapshot updated = new StatsSnapshot(
                         newTotalWords,
                         newTotalSessions,
@@ -742,7 +823,9 @@ public final class RamblerDictationStats {
                         newTodayWords,
                         newTodaySessions,
                         newFirstRecordedMs,
-                        nextDaily);
+                        nextDaily,
+                        newStreakDays,
+                        newStreakLastDayKey);
                 prefs.edit().putString(PREF_KEY_STATS_JSON, serializeJson(updated)).commit();
             }
         } catch (Throwable throwable) {
@@ -793,6 +876,29 @@ public final class RamblerDictationStats {
 
     static String formatDayKey(long wallTimeMs) {
         return new SimpleDateFormat("yyyyMMdd", Locale.US).format(new Date(wallTimeMs));
+    }
+
+    private static boolean hasRecordedWords(Map<String, Long> daily, String key) {
+        Long value = daily.get(key);
+        return value != null && value.longValue() > 0L;
+    }
+
+    static String addCalendarDaysToDayKey(String dayKey, int deltaDays) {
+        if (dayKey == null || dayKey.length() != 8) {
+            return "";
+        }
+        try {
+            int year = Integer.parseInt(dayKey.substring(0, 4));
+            int month = Integer.parseInt(dayKey.substring(4, 6));
+            int day = Integer.parseInt(dayKey.substring(6, 8));
+            Calendar cal = Calendar.getInstance();
+            cal.set(year, month - 1, day, 12, 0, 0);
+            cal.set(Calendar.MILLISECOND, 0);
+            cal.add(Calendar.DAY_OF_YEAR, deltaDays);
+            return new SimpleDateFormat("yyyyMMdd", Locale.US).format(cal.getTime());
+        } catch (Throwable ignored) {
+            return "";
+        }
     }
 
     /** Counts words across both space-delimited scripts and CJK scripts. */
@@ -897,7 +1003,9 @@ public final class RamblerDictationStats {
                     obj.optLong("todayWords", 0L),
                     obj.optLong("todaySessions", 0L),
                     obj.optLong("firstRecordedMs", 0L),
-                    dailyMap);
+                    dailyMap,
+                    obj.optInt("streakDays", 0),
+                    obj.optString("streakLastDayKey", ""));
         } catch (Throwable err) {
             logWarningSafely("Failed to parse dictation stats JSON", err);
             return StatsSnapshot.empty();
@@ -925,6 +1033,10 @@ public final class RamblerDictationStats {
                     dailyObj.put(entry.getKey(), entry.getValue());
                 }
                 obj.put("dailyWords", dailyObj);
+            }
+            if (stats.streakDays > 0 && !stats.streakLastDayKey.isEmpty()) {
+                obj.put("streakDays", stats.streakDays);
+                obj.put("streakLastDayKey", stats.streakLastDayKey);
             }
         } catch (Throwable ignored) {
             // Return best-effort JSON.

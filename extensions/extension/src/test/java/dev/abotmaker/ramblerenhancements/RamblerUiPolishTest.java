@@ -441,6 +441,121 @@ public final class RamblerUiPolishTest {
     }
 
     @Test
+    public void statsPreservesStreakBeyondFourteenDaysAndResetsAfterGap() {
+        Context app = RuntimeEnvironment.getApplication();
+        final long dayMs = 24L * 60L * 60L * 1000L;
+        final long startWall = 1_765_000_000_000L; // mid-December 2025
+        final long[] wallRef = {startWall};
+        final long[] elapsedRef = {10_000L};
+
+        RamblerDictationStats.setClockForTesting(new RamblerDictationStats.Clock() {
+            @Override
+            public long elapsedRealtime() {
+                return elapsedRef[0];
+            }
+
+            @Override
+            public long currentTimeMillis() {
+                return wallRef[0];
+            }
+        });
+
+        // Dictate on 16 consecutive days (exceeds 14-day retained dailyWords window)
+        for (int day = 0; day < 16; day++) {
+            wallRef[0] = startWall + day * dayMs;
+            elapsedRef[0] += 5_000L;
+            RamblerDictationStats.onDictationCommitted(app, "day " + day + " words");
+        }
+
+        long day16Wall = startWall + 15L * dayMs;
+        long day17Wall = startWall + 16L * dayMs;
+        long day18Wall = startWall + 17L * dayMs;
+
+        RamblerDictationStats.StatsSnapshot snap = RamblerDictationStats.readSnapshot(app);
+        assertEquals("16-day streak must not cap at 14", 16, snap.activeStreakDays(day16Wall));
+        assertEquals("Morning of day 17 before first dictation must still keep 16-day streak",
+                16, snap.activeStreakDays(day17Wall));
+        assertEquals("Skipping day 17 must break streak on day 18",
+                0, snap.activeStreakDays(day18Wall));
+
+        // First dictation after a gap resets streak to 1
+        wallRef[0] = day18Wall;
+        elapsedRef[0] += 5_000L;
+        RamblerDictationStats.onDictationCommitted(app, "fresh start after gap");
+        assertEquals(1, RamblerDictationStats.readSnapshot(app).activeStreakDays(day18Wall));
+
+        // Legacy snapshot JSON without streakDays/streakLastDayKey still migrates from dailyWords
+        RamblerDictationStats.resetStats(app);
+        String k1 = RamblerDictationStats.formatDayKey(startWall);
+        String k2 = RamblerDictationStats.formatDayKey(startWall + dayMs);
+        String k3 = RamblerDictationStats.formatDayKey(startWall + 2L * dayMs);
+        String legacyDailyJson = "{\"totalWords\":30,\"totalSessions\":3,\"todayKey\":\"" + k3
+                + "\",\"todayWords\":10,\"todaySessions\":1,\"firstRecordedMs\":" + startWall
+                + ",\"dailyWords\":{\"" + k1 + "\":10,\"" + k2 + "\":10,\"" + k3 + "\":10}}";
+        RamblerEnhancementsSettings.preferencesOrNull(app)
+                .edit()
+                .putString(RamblerDictationStats.PREF_KEY_STATS_JSON, legacyDailyJson)
+                .commit();
+        assertEquals(3, RamblerDictationStats.readSnapshot(app).activeStreakDays(startWall + 2L * dayMs));
+        assertEquals(3, RamblerDictationStats.readSnapshot(app).activeStreakDays(startWall + 3L * dayMs));
+    }
+
+    @Test
+    public void historyGroupsDecember31AsYesterdayOnJanuary1AcrossCommonAndLeapYears() {
+        // Common year boundary: 2025-12-31 (day 365) -> 2026-01-01 (day 1)
+        assertNewYearHistoryGrouping(2026);
+        // Leap year boundary: 2024-12-31 (day 366) -> 2025-01-01 (day 1)
+        assertNewYearHistoryGrouping(2025);
+    }
+
+    private void assertNewYearHistoryGrouping(int newYear) {
+        Context app = RuntimeEnvironment.getApplication();
+        RamblerTextPipeline.clearForTesting();
+
+        java.util.Calendar cal = java.util.Calendar.getInstance();
+        cal.set(newYear, java.util.Calendar.JANUARY, 1, 10, 0, 0);
+        cal.set(java.util.Calendar.MILLISECOND, 0);
+        long jan1Ms = cal.getTimeInMillis();
+
+        cal.set(newYear - 1, java.util.Calendar.DECEMBER, 31, 22, 30, 0);
+        long dec31Ms = cal.getTimeInMillis();
+
+        cal.set(newYear - 1, java.util.Calendar.DECEMBER, 30, 18, 0, 0);
+        long dec30Ms = cal.getTimeInMillis();
+
+        RamblerDictationStats.setClockForTesting(new RamblerDictationStats.Clock() {
+            @Override
+            public long elapsedRealtime() {
+                return 10_000L;
+            }
+
+            @Override
+            public long currentTimeMillis() {
+                return jan1Ms;
+            }
+        });
+
+        RamblerTextPipeline.recordHistory(app, "com.example.chat", "Older December note", dec30Ms);
+        RamblerTextPipeline.recordHistory(app, "com.example.chat", "New Year Eve note", dec31Ms);
+        RamblerTextPipeline.recordHistory(app, "com.example.chat", "New Year note", jan1Ms);
+
+        ActivityController<RamblerEnhancementsActivity> ctrl =
+                openSection(RamblerEnhancementsActivity.SECTION_HISTORY_LIST);
+        try {
+            LinearLayout listBox = ctrl.get().getContentContainerForTesting()
+                    .findViewWithTag("history_list_box");
+            List<String> headers = collectTaggedTexts(listBox, "history_date_header");
+            assertEquals(
+                    "Unexpected date headers on Jan 1, " + newYear,
+                    Arrays.asList("Today", "Yesterday", "Earlier"),
+                    headers);
+        } finally {
+            ctrl.pause().stop().destroy();
+            RamblerDictationStats.clearForTesting();
+        }
+    }
+
+    @Test
     public void optInKeyboardUxSettingsDefaultOffAndRoundTripInBackupAndDefaults() {
         Context app = RuntimeEnvironment.getApplication();
         assertFalse(RamblerEnhancementsSettings.readLivePreviewActiveBadges(app));
