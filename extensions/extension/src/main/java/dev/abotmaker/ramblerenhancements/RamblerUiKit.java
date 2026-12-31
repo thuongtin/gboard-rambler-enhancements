@@ -51,6 +51,7 @@ final class RamblerUiKit {
         WAVEFORM,
         LIVE_PREVIEW,
         TRANSCRIPT,
+        TINYASR,
         INSTRUCTIONS,
         AI_REWRITE,
         AI_ACTIONS,
@@ -1219,6 +1220,25 @@ final class RamblerUiKit {
                     canvas.drawLine(ox + s * 0.64f, oy + s * 0.28f, ox + s * 0.94f, oy + s * 0.28f, paint);
                     canvas.drawLine(ox + s * 0.64f, oy + s * 0.50f, ox + s * 0.94f, oy + s * 0.50f, paint);
                     canvas.drawLine(ox + s * 0.64f, oy + s * 0.72f, ox + s * 0.82f, oy + s * 0.72f, paint);
+                    break;
+                }
+                case TINYASR: {
+                    // On-device microchip with inner voice bars
+                    rect.set(ox + s * 0.24f, oy + s * 0.24f, ox + s * 0.76f, oy + s * 0.76f);
+                    canvas.drawRoundRect(rect, s * 0.12f, s * 0.12f, paint);
+                    // Chip pins on all four sides
+                    canvas.drawLine(ox + s * 0.38f, oy + s * 0.10f, ox + s * 0.38f, oy + s * 0.24f, paint);
+                    canvas.drawLine(ox + s * 0.62f, oy + s * 0.10f, ox + s * 0.62f, oy + s * 0.24f, paint);
+                    canvas.drawLine(ox + s * 0.38f, oy + s * 0.76f, ox + s * 0.38f, oy + s * 0.90f, paint);
+                    canvas.drawLine(ox + s * 0.62f, oy + s * 0.76f, ox + s * 0.62f, oy + s * 0.90f, paint);
+                    canvas.drawLine(ox + s * 0.10f, oy + s * 0.38f, ox + s * 0.24f, oy + s * 0.38f, paint);
+                    canvas.drawLine(ox + s * 0.10f, oy + s * 0.62f, ox + s * 0.24f, oy + s * 0.62f, paint);
+                    canvas.drawLine(ox + s * 0.76f, oy + s * 0.38f, ox + s * 0.90f, oy + s * 0.38f, paint);
+                    canvas.drawLine(ox + s * 0.76f, oy + s * 0.62f, ox + s * 0.90f, oy + s * 0.62f, paint);
+                    // Inner voice bars
+                    canvas.drawLine(ox + s * 0.40f, oy + s * 0.43f, ox + s * 0.40f, oy + s * 0.57f, paint);
+                    canvas.drawLine(ox + s * 0.50f, oy + s * 0.36f, ox + s * 0.50f, oy + s * 0.64f, paint);
+                    canvas.drawLine(ox + s * 0.60f, oy + s * 0.43f, ox + s * 0.60f, oy + s * 0.57f, paint);
                     break;
                 }
                 case INSTRUCTIONS: {

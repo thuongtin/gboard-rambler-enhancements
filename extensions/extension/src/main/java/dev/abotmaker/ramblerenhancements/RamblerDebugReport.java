@@ -59,6 +59,9 @@ final class RamblerDebugReport {
         line(out, "pause and resume hook", () -> found(RamblerDynamicConfig.FEATURE_PAUSE_RESUME));
         line(out, "rotation hook", () -> found(RamblerDynamicConfig.FEATURE_ROTATION_GRACE));
         line(out, "live preview hook", () -> found(RamblerDynamicConfig.FEATURE_LIVE_PREVIEW));
+        line(out, "tinyasr native library", () -> RamblerTinyAsrNative.isAvailable()
+                ? "loaded (v" + RamblerTinyAsrNative.backend().version() + ")"
+                : "unavailable (" + RamblerTinyAsrNative.loadError() + ")");
         line(out, "minimize button hook",
                 () -> found(RamblerDynamicConfig.FEATURE_MINIMIZE_KEYBOARD_BUTTON));
         line(out, "minimize animation hook",
@@ -92,6 +95,15 @@ final class RamblerDebugReport {
         line(out, "gemini transcript language", () -> RamblerGeminiTranscriptSettings.readLanguage(c));
         line(out, "gemini vocabulary terms", () -> RamblerGeminiVocabulary.read(c).size());
         line(out, "gemini transcript last outcome", () -> RamblerGeminiTranscriptSettings.readOutcomeCode(c));
+        flag(out, "tinyasr dictation", () -> RamblerTinyAsrSettings.readForDictation(c));
+        flag(out, "tinyasr preview", () -> RamblerTinyAsrSettings.readForPreview(c));
+        flag(out, "tinyasr fallback", () -> RamblerTinyAsrSettings.readFallback(c));
+        line(out, "tinyasr wait seconds", () -> RamblerTinyAsrSettings.readWaitSeconds(c));
+        line(out, "tinyasr language", () -> RamblerTinyAsrSettings.readLanguage(c));
+        flag(out, "tinyasr use vocabulary", () -> RamblerTinyAsrSettings.readUseVocabulary(c));
+        flag(out, "tinyasr remove fillers", () -> RamblerTinyAsrSettings.readRemoveFillers(c));
+        line(out, "tinyasr installed packs", () -> RamblerTinyAsrModels.installedPacks(c).size());
+        line(out, "tinyasr last outcome", () -> RamblerTinyAsrSettings.readOutcomeCode(c));
         flag(out, "app context", () -> RamblerEnhancementsSettings.readAppContextEnabled(c));
         flag(out, "auto retry", () -> RamblerEnhancementsSettings.readAutoParallelRetryEnabled(c));
         line(out, "max session seconds", () -> RamblerEnhancementsSettings.readMaxSessionSeconds(c));

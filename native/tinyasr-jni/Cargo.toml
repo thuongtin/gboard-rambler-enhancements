@@ -1,0 +1,17 @@
+[package]
+name = "tinyasr_rambler"
+version = "0.1.0"
+edition = "2024"
+license = "Apache-2.0"
+publish = false
+
+[lib]
+name = "tinyasr_rambler"
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+tinyasr = { path = "../vendor/tinyasr" }
+
+[target.'cfg(target_os = "android")'.dependencies]
+jni = "0.21"
+libc = "0.2"

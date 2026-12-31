@@ -287,6 +287,80 @@ final class RamblerSettingsCatalog {
                     RamblerText.get(context, R.string.rambler_gt_wait_summary),
                     "gemini transcript timeout wait seconds",
                     RamblerUiKit.IconType.TRANSCRIPT));
+            String tinyAsr = RamblerEnhancementsActivity.SECTION_TINYASR;
+            String tinyAsrLabel = RamblerText.get(context, R.string.rambler_section_tinyasr);
+            items.add(new SettingSearchItem(
+                    RamblerTinyAsrPage.KEY_DICTATION, null, tinyAsr, tinyAsrLabel,
+                    RamblerText.get(context, R.string.rambler_ta_dictation_title),
+                    RamblerText.get(context, R.string.rambler_ta_dictation_summary),
+                    "telegram tinyasr offline on-device local speech recognition voice typing",
+                    RamblerUiKit.IconType.TINYASR));
+            items.add(new SettingSearchItem(
+                    RamblerTinyAsrPage.KEY_PREVIEW, null, tinyAsr, tinyAsrLabel,
+                    RamblerText.get(context, R.string.rambler_ta_preview_title),
+                    RamblerText.get(context, R.string.rambler_ta_preview_summary),
+                    "telegram tinyasr live preview streaming on-device",
+                    RamblerUiKit.IconType.TINYASR));
+            items.add(new SettingSearchItem(
+                    RamblerTinyAsrPage.KEY_STATUS, null, tinyAsr, tinyAsrLabel,
+                    RamblerText.get(context, R.string.rambler_ta_native_ready),
+                    RamblerText.get(context, R.string.rambler_ta_last_none),
+                    "telegram tinyasr native engine status arm64",
+                    RamblerUiKit.IconType.TINYASR));
+            items.add(new SettingSearchItem(
+                    RamblerTinyAsrPage.KEY_STORAGE, null, tinyAsr, tinyAsrLabel,
+                    RamblerText.get(context, R.string.rambler_ta_storage_title),
+                    RamblerText.get(context, R.string.rambler_ta_storage_empty),
+                    "telegram tinyasr models storage delete clear sha256",
+                    RamblerUiKit.IconType.TINYASR));
+            items.add(new SettingSearchItem(
+                    RamblerTinyAsrPage.KEY_PACK_VI, null, tinyAsr, tinyAsrLabel,
+                    RamblerText.get(context, R.string.rambler_ta_pack_vi_title),
+                    RamblerText.get(context, R.string.rambler_ta_browse_summary),
+                    "vietnamese tieng viet vi tinyasr model pack download",
+                    RamblerUiKit.IconType.TINYASR));
+            items.add(new SettingSearchItem(
+                    RamblerTinyAsrPage.KEY_PACK_EN, null, tinyAsr, tinyAsrLabel,
+                    RamblerText.get(context, R.string.rambler_ta_pack_en_title),
+                    RamblerText.get(context, R.string.rambler_ta_browse_summary),
+                    "english russian ukrainian en tinyasr model pack download",
+                    RamblerUiKit.IconType.TINYASR));
+            items.add(new SettingSearchItem(
+                    RamblerTinyAsrPage.KEY_BROWSE_PACKS, null, tinyAsr, tinyAsrLabel,
+                    RamblerText.get(context, R.string.rambler_ta_browse_title),
+                    RamblerText.get(context, R.string.rambler_ta_browse_summary),
+                    "tinyasr 75 languages hugging face model packs download",
+                    RamblerUiKit.IconType.TINYASR));
+            items.add(new SettingSearchItem(
+                    RamblerTinyAsrPage.KEY_LANGUAGE, null, tinyAsr, tinyAsrLabel,
+                    RamblerText.get(context, R.string.rambler_gt_language_title),
+                    RamblerText.get(context, R.string.rambler_ta_language_summary),
+                    "tinyasr default language keyboard auto detect tinylid",
+                    RamblerUiKit.IconType.TINYASR));
+            items.add(new SettingSearchItem(
+                    RamblerTinyAsrPage.KEY_USE_VOCABULARY, null, tinyAsr, tinyAsrLabel,
+                    RamblerText.get(context, R.string.rambler_ta_use_vocab_title),
+                    RamblerText.get(context, R.string.rambler_ta_use_vocab_summary),
+                    "tinyasr vocabulary bias sounds like dictionary",
+                    RamblerUiKit.IconType.TINYASR));
+            items.add(new SettingSearchItem(
+                    RamblerTinyAsrPage.KEY_REMOVE_FILLERS, null, tinyAsr, tinyAsrLabel,
+                    RamblerText.get(context, R.string.rambler_ta_fillers_title),
+                    RamblerText.get(context, R.string.rambler_ta_fillers_summary),
+                    "tinyasr remove fillers um uh polish",
+                    RamblerUiKit.IconType.TINYASR));
+            items.add(new SettingSearchItem(
+                    RamblerTinyAsrPage.KEY_FALLBACK, null, tinyAsr, tinyAsrLabel,
+                    RamblerText.get(context, R.string.rambler_gt_fallback_title),
+                    RamblerText.get(context, R.string.rambler_ta_fallback_summary),
+                    "tinyasr fallback google error missing model",
+                    RamblerUiKit.IconType.TINYASR));
+            items.add(new SettingSearchItem(
+                    RamblerTinyAsrPage.KEY_WAIT, null, tinyAsr, tinyAsrLabel,
+                    RamblerText.get(context, R.string.rambler_gt_wait_title),
+                    RamblerText.get(context, R.string.rambler_ta_wait_summary),
+                    "tinyasr timeout wait seconds",
+                    RamblerUiKit.IconType.TINYASR));
             String sec = RamblerEnhancementsActivity.SECTION_LIVE_PREVIEW;
             String secLabel = RamblerText.get(context, R.string.rambler_section_live_preview);
             items.add(new SettingSearchItem(

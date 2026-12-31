@@ -661,6 +661,9 @@ tasks.named("syncExtension") {
             "Ldev/abotmaker/ramblerenhancements/RamblerEnhancementsActivity;",
             "Ldev/abotmaker/ramblerenhancements/RamblerText;",
             "Ldev/abotmaker/ramblerenhancements/RamblerTextCatalog;",
+            "Ldev/abotmaker/ramblerenhancements/RamblerTinyAsrNative;",
+            "Ldev/abotmaker/ramblerenhancements/RamblerTinyAsrModels;",
+            "Ldev/abotmaker/ramblerenhancements/RamblerTinyAsrRuntime;",
         ).forEach { descriptor ->
             check(dexText.contains(descriptor)) {
                 "Morphe extension dex is missing required type: $descriptor"

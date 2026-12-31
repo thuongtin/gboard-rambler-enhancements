@@ -1,0 +1,478 @@
+package dev.abotmaker.ramblerenhancements;
+
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertTrue;
+
+import android.content.Context;
+import android.content.Intent;
+import android.os.Looper;
+import android.text.InputType;
+import android.view.inputmethod.EditorInfo;
+import android.widget.TextView;
+
+import org.junit.After;
+import org.junit.Before;
+import org.junit.Test;
+import org.junit.runner.RunWith;
+import org.robolectric.Robolectric;
+import org.robolectric.RobolectricTestRunner;
+import org.robolectric.RuntimeEnvironment;
+import org.robolectric.Shadows;
+import org.robolectric.android.controller.ActivityController;
+import org.robolectric.annotation.Config;
+
+import java.io.File;
+import java.io.FileOutputStream;
+import java.time.Duration;
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Deque;
+import java.util.List;
+
+@RunWith(RobolectricTestRunner.class)
+@Config(sdk = 34, qualifiers = "en-rUS")
+public class RamblerTinyAsrRuntimeTest {
+    private final Deque<Runnable> engineQueue = new ArrayDeque<>();
+    private final Overlay overlay = new Overlay();
+    private Context context;
+    private EditorInfo editor;
+    private RamblerGeminiTranscriptTest.Field pcn;
+    private FakeMic mic;
+    private FakeKeyboard keyboard;
+    private FakeNativeBackend nativeBackend;
+    private boolean productivity;
+    private boolean livePreview;
+    private boolean cursorEditing;
+
+    private static final class FakeMic implements RamblerLivePreviewRuntime.S3Host {
+        private final Context context;
+
+        FakeMic(Context context) {
+            this.context = context;
+        }
+
+        @Override public Context ramblerLivePreviewS3Context() { return context; }
+        @Override public boolean ramblerLivePreviewIsJetson() { return true; }
+        @Override public Object ramblerLivePreviewOpenStream(
+                int channels, Object kpp, RamblerLivePreviewRuntime.StreamCallback callback) {
+            return new Object();
+        }
+        @Override public void ramblerLivePreviewSendAudio(Object stream, Object packet) { }
+        @Override public void ramblerLivePreviewFinishStream(Object stream) { }
+        @Override public void ramblerLivePreviewMutateHeader(Object mutator, Object builder) { }
+        @Override public String ramblerLivePreviewExtractText(Object spans) { return null; }
+    }
+
+    private static final class Overlay implements RamblerLivePreviewRuntime.OverlaySink {
+        String shown = "";
+        int hides;
+
+        @Override public void showListening() { }
+        @Override public void update(String committed, String partial) {
+            shown = committed + "|" + partial;
+        }
+        @Override public void markProcessing() { }
+        @Override public void markPaused() { }
+        @Override public void hide() { hides++; }
+    }
+
+    private final class FakeKeyboard implements RamblerRotationRuntime.Host {
+        String inserted;
+        int insertions;
+
+        @Override public Enum<?> ramblerRotationUiState() { return null; }
+        @Override public boolean ramblerRotationStop() { return true; }
+        @Override public void ramblerRotationFinish(boolean delayed) { }
+        @Override public String ramblerRotationText(Object result) { return result.toString(); }
+        @Override public void ramblerRotationDeliver(Object result, Object mode, String extra) {
+            inserted = RamblerTextPipeline.processCommitText(pcn, result.toString());
+            insertions++;
+        }
+    }
+
+    private static final class FakeNativeBackend implements RamblerTinyAsrNative.Backend {
+        boolean available = true;
+        String previewText = "";
+        String finalText = "Xin ch\u00e0o th\u1ebf gi\u1edbi.";
+        String lastStartedLang;
+        String[] lastContextWords;
+        String detectedLang = "vi";
+        boolean throwOnFinish;
+        int pushCalls;
+        int finishCalls;
+        int cancelCalls;
+
+        @Override public boolean isAvailable() { return available; }
+        @Override public String loadError() { return available ? "" : "UnsatisfiedLinkError"; }
+        @Override public int version() { return 10; }
+        @Override public int pinThread() { return 2; }
+        @Override public long load(String asrPath, String vadPath, String paraPath, int threads) { return 101L; }
+        @Override public void free(long engine) { }
+
+        @Override
+        public long start(long engine, String lang, String[] words, int beam, boolean live) {
+            lastStartedLang = lang;
+            lastContextWords = words;
+            return 202L;
+        }
+
+        @Override
+        public String push(long dictation, float[] pcm, int count) {
+            pushCalls++;
+            return previewText;
+        }
+
+        @Override
+        public String finish(long dictation) {
+            finishCalls++;
+            if (throwOnFinish) {
+                throw new IllegalStateException("decode failed");
+            }
+            return finalText;
+        }
+
+        @Override public void cancel(long dictation) { cancelCalls++; }
+        @Override public long loadDetector(String modelPath, String vadPath, int threads) { return 303L; }
+        @Override public void freeDetector(long detector) { }
+
+        @Override
+        public String detect(long detector, float[] pcm, int count, String[] candidates, float[] probOut) {
+            probOut[0] = 0.95f;
+            return detectedLang;
+        }
+    }
+
+    @Before
+    public void setUp() throws Exception {
+        productivity = RamblerDynamicConfig.FEATURE_PRODUCTIVITY_TOOLS;
+        livePreview = RamblerDynamicConfig.FEATURE_LIVE_PREVIEW;
+        cursorEditing = RamblerDynamicConfig.FEATURE_CURSOR_EDITING;
+        RamblerDynamicConfig.FEATURE_PRODUCTIVITY_TOOLS = true;
+        RamblerDynamicConfig.FEATURE_LIVE_PREVIEW = true;
+        context = RuntimeEnvironment.getApplication();
+        RamblerFlagRuntime.clearForTesting();
+        RamblerLivePreviewRuntime.resetForTesting();
+        RamblerPauseResumeRuntime.resetForTesting();
+        RamblerTextPipeline.clearForTesting();
+        RamblerGeminiTranscript.resetForTesting(Runnable::run);
+        RamblerTinyAsrRuntime.resetForTesting();
+        RamblerTinyAsrModels.resetForTesting(Runnable::run, null);
+        RamblerTinyAsrModels.deleteAll(context);
+        RamblerEnhancementsSettings.preferencesOrNull(context).edit().clear().commit();
+
+        nativeBackend = new FakeNativeBackend();
+        RamblerTinyAsrNative.setBackendForTesting(nativeBackend);
+        RamblerTinyAsrEngine.resetForTesting(new RamblerTinyAsrEngine.WorkRunner() {
+            @Override public void post(Runnable task) { engineQueue.add(task); }
+            @Override public void postDelayed(Runnable task, long delayMs) { }
+            @Override public void removeCallbacks(Runnable task) { }
+        });
+        RamblerTinyAsrAudio.setDecoderFactoryForTesting(header -> new RamblerTinyAsrAudio.StreamingDecoder() {
+            @Override public float[] decodePacket(byte[] opusPacket) { return new float[320]; }
+            @Override public float[] flush() { return new float[160]; }
+            @Override public void close() { }
+        });
+        RamblerLivePreviewRuntime.setOverlaySinkForTesting(overlay);
+
+        editor = new EditorInfo();
+        editor.packageName = "example.chat";
+        editor.inputType = InputType.TYPE_CLASS_TEXT;
+        RamblerTextPipeline.rememberActiveEditorInfo(editor);
+        pcn = new RamblerGeminiTranscriptTest.Field(editor);
+        mic = new FakeMic(context);
+        keyboard = new FakeKeyboard();
+
+        installFakeModels("vi");
+        RamblerTinyAsrSettings.writeForDictation(context, true);
+        RamblerTinyAsrSettings.writeLanguage(context, "vi");
+    }
+
+    @After
+    public void tearDown() {
+        RamblerDynamicConfig.FEATURE_PRODUCTIVITY_TOOLS = productivity;
+        RamblerDynamicConfig.FEATURE_LIVE_PREVIEW = livePreview;
+        RamblerDynamicConfig.FEATURE_CURSOR_EDITING = cursorEditing;
+        RamblerTinyAsrRuntime.resetForTesting();
+        RamblerTinyAsrEngine.resetForTesting(null);
+        RamblerTinyAsrNative.setBackendForTesting(null);
+        RamblerTinyAsrAudio.setDecoderFactoryForTesting(null);
+        RamblerTinyAsrModels.deleteAll(context);
+        RamblerTinyAsrModels.resetForTesting(null, null);
+        RamblerGeminiTranscript.resetForTesting(null);
+        RamblerPauseResumeRuntime.resetForTesting();
+        RamblerLivePreviewRuntime.resetForTesting();
+        RamblerTextPipeline.clearForTesting();
+        RamblerFlagRuntime.clearForTesting();
+        RamblerEnhancementsSettings.preferencesOrNull(context).edit().clear().commit();
+    }
+
+    private void installFakeModels(String... packIds) throws Exception {
+        File vad = RamblerTinyAsrModels.supportFile(context, RamblerTinyAsrModels.VAD_MODEL);
+        try (FileOutputStream out = new FileOutputStream(vad)) {
+            out.write(new byte[]{1, 2, 3, 4});
+        }
+        for (String id : packIds) {
+            File pack = RamblerTinyAsrModels.packFile(context, id);
+            try (FileOutputStream out = new FileOutputStream(pack)) {
+                out.write(new byte[]{5, 6, 7, 8});
+            }
+        }
+    }
+
+    private void drainEngine() {
+        while (!engineQueue.isEmpty()) {
+            engineQueue.poll().run();
+        }
+        Shadows.shadowOf(Looper.getMainLooper()).idle();
+    }
+
+    private void startTalking() {
+        RamblerLivePreviewRuntime.onS3RememberKpp(mic, new Object());
+        RamblerLivePreviewRuntime.onS3AudioStreamStart(mic, 1);
+        RamblerGeminiTranscript.onDictationStarted();
+        RamblerLivePreviewRuntime.onExtensionSessionStart();
+        say(RamblerTinyAsrAudioTest.validOggHeaders(1, 312));
+    }
+
+    private void say(byte[] oggBytes) {
+        RamblerLivePreviewRuntime.onS3AudioPacket(mic, OggSamples.audioPacket(oggBytes));
+    }
+
+    private void dictateOnePacket() {
+        startTalking();
+        say(OggSamples.page(960, new byte[]{10, 20, 30, 40}));
+        RamblerLivePreviewRuntime.onS3AudioStreamEnd(mic);
+    }
+
+    private boolean googleHeard(String words) {
+        boolean held = RamblerRotationRuntime.onVoiceText(keyboard, words, null, "");
+        if (!held) {
+            keyboard.ramblerRotationDeliver(words, null, "");
+        }
+        return held;
+    }
+
+    @Test
+    public void configPersistenceBackupAndDefaultRestoreWork() throws Exception {
+        RamblerTinyAsrSettings.writeForDictation(context, true);
+        RamblerTinyAsrSettings.writeForPreview(context, true);
+        RamblerTinyAsrSettings.writeFallback(context, false);
+        RamblerTinyAsrSettings.writeWaitSeconds(context, 12);
+        RamblerTinyAsrSettings.writeLanguage(context, "vi");
+        RamblerTinyAsrSettings.writeRemoveFillers(context, false);
+        RamblerTinyAsrSettings.writeUseVocabulary(context, false);
+
+        String exported = RamblerBackupManager.exportJson(context);
+        assertTrue(exported.contains("\"tinyAsrDictation\": true"));
+        assertTrue(exported.contains("\"tinyAsrLanguage\": \"vi\""));
+
+        RamblerDefaultSettings.restore(context);
+        assertFalse(RamblerTinyAsrSettings.readForDictation(context));
+        assertFalse(RamblerTinyAsrSettings.readForPreview(context));
+        assertTrue(RamblerTinyAsrSettings.readFallback(context));
+        assertEquals(6, RamblerTinyAsrSettings.readWaitSeconds(context));
+        assertEquals(RamblerTinyAsrSettings.LANG_KEYBOARD, RamblerTinyAsrSettings.readLanguage(context));
+        assertTrue(RamblerTinyAsrSettings.readRemoveFillers(context));
+        assertTrue(RamblerTinyAsrSettings.readUseVocabulary(context));
+        // Models remain on disk after restoring default settings.
+        assertTrue(RamblerTinyAsrModels.isPackInstalled(context, "vi"));
+
+        RamblerBackupManager.ImportResult imported = RamblerBackupManager.importJson(context, exported);
+        assertTrue(imported.success);
+        assertTrue(RamblerTinyAsrSettings.readForDictation(context));
+        assertTrue(RamblerTinyAsrSettings.readForPreview(context));
+        assertFalse(RamblerTinyAsrSettings.readFallback(context));
+        assertEquals(12, RamblerTinyAsrSettings.readWaitSeconds(context));
+        assertEquals("vi", RamblerTinyAsrSettings.readLanguage(context));
+        assertFalse(RamblerTinyAsrSettings.readRemoveFillers(context));
+        assertFalse(RamblerTinyAsrSettings.readUseVocabulary(context));
+    }
+
+    @Test
+    public void providerSelectionIsMutuallyExclusiveBetweenGeminiAndTinyAsr() {
+        RamblerGeminiTranscriptSettings.writeForDictation(context, true);
+        assertTrue(RamblerGeminiTranscriptSettings.readForDictation(context));
+        assertFalse(RamblerTinyAsrSettings.readForDictation(context));
+
+        RamblerTinyAsrSettings.writeForDictation(context, true);
+        assertTrue(RamblerTinyAsrSettings.readForDictation(context));
+        assertFalse(RamblerGeminiTranscriptSettings.readForDictation(context));
+
+        RamblerGeminiTranscriptSettings.writeForPreview(context, true);
+        assertTrue(RamblerGeminiTranscriptSettings.readForPreview(context));
+        assertFalse(RamblerTinyAsrSettings.readForPreview(context));
+
+        RamblerTinyAsrSettings.writeForPreview(context, true);
+        assertTrue(RamblerTinyAsrSettings.readForPreview(context));
+        assertFalse(RamblerGeminiTranscriptSettings.readForPreview(context));
+    }
+
+    @Test
+    public void mapsKeyboardLocaleTagsToTinyAsrCodes() {
+        assertEquals("vi", RamblerTinyAsrSettings.fromKeyboardTag("vi-VN"));
+        assertEquals("en", RamblerTinyAsrSettings.fromKeyboardTag("en-US"));
+        assertEquals("zh-Hant", RamblerTinyAsrSettings.fromKeyboardTag("zh-TW"));
+        assertEquals("zh-Hans", RamblerTinyAsrSettings.fromKeyboardTag("zh-CN"));
+        assertEquals("yue", RamblerTinyAsrSettings.fromKeyboardTag("zh-HK"));
+        assertEquals("he", RamblerTinyAsrSettings.fromKeyboardTag("iw-IL"));
+        assertEquals("id", RamblerTinyAsrSettings.fromKeyboardTag("in-ID"));
+        assertNull(RamblerTinyAsrSettings.fromKeyboardTag(""));
+    }
+
+    @Test
+    public void transcribesWithTinyAsrAppliesVocabularyAndPreservesSurroundingText() {
+        RamblerGeminiVocabulary.write(context, Collections.singletonList(
+                new RamblerGeminiVocabulary.Term(
+                        "Morphe", Collections.singletonList("mo phi"), true)));
+        nativeBackend.finalText = "C\u00e0i mo phi l\u00ean m\u00e1y...";
+        pcn.before = "Ghi ch\u00fa: ";
+        pcn.selected = "c\u0169";
+        pcn.after = " xong.";
+
+        dictateOnePacket();
+        assertTrue(googleHeard("Ghi ch\u00fa: C\u00e0i mo phi l\u00ean m\u00e1y xong."));
+        assertEquals(0, keyboard.insertions);
+        drainEngine();
+
+        assertEquals(1, keyboard.insertions);
+        assertEquals("Ghi ch\u00fa: C\u00e0i Morphe l\u00ean m\u00e1y xong.", keyboard.inserted);
+        assertEquals("vi", nativeBackend.lastStartedLang);
+        assertNotNull(nativeBackend.lastContextWords);
+        assertEquals("Morphe", nativeBackend.lastContextWords[0]);
+        assertTrue(RamblerTinyAsrSettings.readOutcomeCode(context).startsWith("OK:"));
+    }
+
+    @Test
+    public void polishCleansEnglishFillersAndEllipsisWithoutTouchingVietnamese() {
+        assertEquals(
+                "I think we should go.",
+                RamblerTinyAsrPolish.clean("Um, I think we should go.", "en", true));
+        assertEquals(
+                "I think we should go.",
+                RamblerTinyAsrPolish.clean("I uh think we should go.", "en", true));
+        assertEquals(
+                "The term \"bug\" is used",
+                RamblerTinyAsrPolish.clean("The term \u00abbug\u00bb is used...", "en", true));
+        assertEquals(
+                "Um, meet me at nine",
+                RamblerTinyAsrPolish.clean("Um, meet me at nine…", "en", false));
+        assertEquals(
+                "Ch\u00e0o b\u1ea1n",
+                RamblerTinyAsrPolish.clean("Ch\u00e0o b\u1ea1n...", "vi", true));
+    }
+
+    @Test
+    public void fallsBackSafelyToGoogleWhenNativeUnavailableOrModelMissingOrError() {
+        // 1. Native library unavailable
+        nativeBackend.available = false;
+        dictateOnePacket();
+        assertTrue(googleHeard("Google fallback one."));
+        drainEngine();
+        assertEquals("Google fallback one.", keyboard.inserted);
+        assertEquals("NO_NATIVE_LIB", RamblerTinyAsrSettings.readOutcomeCode(context));
+
+        // 2. Model missing
+        nativeBackend.available = true;
+        RamblerTinyAsrModels.deleteAll(context);
+        dictateOnePacket();
+        assertTrue(googleHeard("Google fallback two."));
+        drainEngine();
+        assertEquals("Google fallback two.", keyboard.inserted);
+        assertEquals("MODEL_MISSING", RamblerTinyAsrSettings.readOutcomeCode(context));
+
+        // 3. Inference exception with fallback ON
+        try {
+            installFakeModels("vi");
+        } catch (Exception e) {
+            throw new RuntimeException(e);
+        }
+        nativeBackend.throwOnFinish = true;
+        dictateOnePacket();
+        assertTrue(googleHeard("Google fallback three."));
+        drainEngine();
+        assertEquals("Google fallback three.", keyboard.inserted);
+        assertEquals("INFERENCE_ERROR", RamblerTinyAsrSettings.readOutcomeCode(context));
+    }
+
+    @Test
+    public void timeoutReleasesGoogleResultAndMarksLate() {
+        dictateOnePacket();
+        assertTrue(googleHeard("Google timely result."));
+        Shadows.shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(6_200));
+        assertEquals("Google timely result.", keyboard.inserted);
+        assertEquals("LATE", RamblerTinyAsrSettings.readOutcomeCode(context));
+        drainEngine();
+        assertEquals(1, keyboard.insertions);
+    }
+
+    @Test
+    public void passwordAndPrivateFieldsAreNeverRecordedByTinyAsr() {
+        editor.inputType = InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD;
+        dictateOnePacket();
+        drainEngine();
+        assertEquals(0, nativeBackend.pushCalls);
+        assertEquals(0, nativeBackend.finishCalls);
+
+        editor.inputType = InputType.TYPE_CLASS_TEXT;
+        editor.imeOptions = EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING;
+        dictateOnePacket();
+        drainEngine();
+        assertEquals(0, nativeBackend.pushCalls);
+        assertEquals(0, nativeBackend.finishCalls);
+    }
+
+    @Test
+    public void livePreviewStreamsPartialWordsFromTinyAsr() {
+        RamblerLivePreviewRuntime.setEnabledOverrideForTesting(Boolean.TRUE);
+        RamblerTinyAsrSettings.writeForPreview(context, true);
+        nativeBackend.previewText = "Xin ch\u00e0o";
+
+        startTalking();
+        say(OggSamples.page(960, new byte[]{1, 2, 3, 4}));
+        drainEngine();
+
+        assertEquals("|Xin ch\u00e0o", overlay.shown);
+    }
+
+    @Test
+    public void settingsPageRefreshesSummariesOnResume() {
+        RamblerEnhancementsTest.setAllFeatureFlagsForUiTest(true);
+        RamblerDynamicConfig.FEATURE_LIVE_PREVIEW = true;
+        Intent intent = new Intent(context, RamblerEnhancementsActivity.class);
+        intent.putExtra(
+                RamblerEnhancementsActivity.EXTRA_SECTION,
+                RamblerEnhancementsActivity.SECTION_TINYASR);
+        ActivityController<RamblerEnhancementsActivity> controller =
+                Robolectric.buildActivity(RamblerEnhancementsActivity.class, intent).setup();
+        RamblerEnhancementsActivity activity = controller.get();
+
+        // Simulate returning after a dictation updated last outcome and vocabulary changed.
+        RamblerTinyAsrSettings.writeUsed(context, 420L, "vi");
+        RamblerGeminiVocabulary.write(context, Collections.singletonList(
+                new RamblerGeminiVocabulary.Term("TinyASR", null, true)));
+        controller.pause().resume();
+
+        String pageText = collectAllText(activity.getContentContainerForTesting());
+        assertTrue(pageText, pageText.contains("TinyASR (vi)"));
+        assertTrue(pageText, pageText.contains("1 of 1,000") || pageText.contains("1 of 1000"));
+        activity.finish();
+        RamblerEnhancementsTest.setAllFeatureFlagsForUiTest(false);
+    }
+
+    private static String collectAllText(android.view.View view) {
+        StringBuilder sb = new StringBuilder();
+        if (view instanceof TextView) {
+            sb.append(((TextView) view).getText()).append('\n');
+        } else if (view instanceof android.view.ViewGroup) {
+            android.view.ViewGroup group = (android.view.ViewGroup) view;
+            for (int i = 0; i < group.getChildCount(); i++) {
+                sb.append(collectAllText(group.getChildAt(i)));
+            }
+        }
+        return sb.toString();
+    }
+}

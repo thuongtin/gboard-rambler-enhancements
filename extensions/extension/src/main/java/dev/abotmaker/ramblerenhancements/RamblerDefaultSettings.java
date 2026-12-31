@@ -76,6 +76,9 @@ final class RamblerDefaultSettings {
         for (String key : RamblerGeminiTranscriptSettings.OPTION_KEYS) {
             editor.remove(key);
         }
+        for (String key : RamblerTinyAsrSettings.OPTION_KEYS) {
+            editor.remove(key);
+        }
         ok &= editor.commit();
         ok &= waveform.edit().clear().commit();
         RamblerFlagRuntime.refreshLiveFlags();
