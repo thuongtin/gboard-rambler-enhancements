@@ -475,7 +475,7 @@ public final class RamblerWidgetThemeHelper {
                 && Math.abs(Color.blue(a) - Color.blue(b)) <= tolerance;
     }
 
-    private static View findCompositeDrawRoot(View view) {
+    static View findCompositeDrawRoot(View view) {
         if (view == null) {
             return null;
         }
