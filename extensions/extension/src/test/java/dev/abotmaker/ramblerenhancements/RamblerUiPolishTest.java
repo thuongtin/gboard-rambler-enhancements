@@ -12,9 +12,13 @@ import android.content.Intent;
 import android.graphics.Color;
 import android.graphics.drawable.ColorDrawable;
 import android.os.Looper;
+import android.os.SystemClock;
+import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.EditText;
+import android.widget.FrameLayout;
+import android.widget.HorizontalScrollView;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
@@ -555,6 +559,128 @@ public final class RamblerUiPolishTest {
         assertTrue(RamblerWidgetThemeHelper.contrastRatio(darkBadge[0], darkBadge[1]) >= 3.5);
         assertTrue(RamblerWidgetThemeHelper.relativeLuminance(lightBadge[0]) > 0.65);
         assertTrue(RamblerWidgetThemeHelper.contrastRatio(lightBadge[0], lightBadge[1]) >= 3.5);
+    }
+
+    @Test
+    public void countdownAttachmentPreservesScheduledTimeoutAcrossTouchPauseAndResume() {
+        assertTouchPausePreservesRemainingTimeout(true);
+        assertTouchPausePreservesRemainingTimeout(false);
+    }
+
+    private static void assertTouchPausePreservesRemainingTimeout(boolean stackedHost) {
+        Context app = RuntimeEnvironment.getApplication();
+        RamblerEnhancementsSettings.writePostActionChipsAutoTimeoutSeconds(app, 8);
+        RamblerEnhancementsSettings.writePostActionBarCountdown(app, true);
+        boolean prevPaused = org.robolectric.shadows.ShadowChoreographer.isPaused();
+        java.time.Duration prevFrameDelay = org.robolectric.shadows.ShadowChoreographer.getFrameDelay();
+        org.robolectric.shadows.ShadowChoreographer.setPaused(true);
+        org.robolectric.shadows.ShadowChoreographer.setFrameDelay(java.time.Duration.ofMillis(16));
+        ActivityController<android.app.Activity> actCtrl =
+                Robolectric.buildActivity(android.app.Activity.class).setup().visible();
+        try {
+            android.app.Activity activity = actCtrl.get();
+            ViewGroup root;
+            FrameLayout header = new FrameLayout(activity);
+            if (stackedHost) {
+                LinearLayout holder = new LinearLayout(activity);
+                holder.setOrientation(LinearLayout.VERTICAL);
+                holder.addView(header, new LinearLayout.LayoutParams(400, 50));
+                holder.addView(new FrameLayout(activity), new LinearLayout.LayoutParams(400, 300));
+                root = holder;
+            } else {
+                FrameLayout overlayHost = new FrameLayout(activity);
+                overlayHost.addView(header, new FrameLayout.LayoutParams(400, 50));
+                root = overlayHost;
+            }
+            activity.setContentView(root);
+            Shadows.shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(100));
+            int exact = View.MeasureSpec.EXACTLY;
+            root.measure(
+                    View.MeasureSpec.makeMeasureSpec(400, exact),
+                    View.MeasureSpec.makeMeasureSpec(350, exact));
+            root.layout(0, 0, 400, 350);
+
+            RamblerPostDictationUndoChip.rememberKeyboardView(header);
+            RamblerPostDictationUndoChip.showActionBar(
+                    activity,
+                    Collections.singletonList(
+                            new RamblerPostDictationUndoChip.ChipItem("polish", "Polish")),
+                    null,
+                    null,
+                    true,
+                    null,
+                    id -> {},
+                    null,
+                    true);
+            Shadows.shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(50));
+
+            assertTrue(RamblerPostDictationUndoChip.isShowing());
+            assertTrue(RamblerPostDictationUndoChip.isAutoDismissScheduledForTesting());
+            assertTrue(RamblerPostDictationUndoChip.isCountdownHairlineActiveForTesting());
+
+            HorizontalScrollView scroll = findFirstViewOfType(
+                    activity.getWindow().getDecorView(), HorizontalScrollView.class);
+            assertNotNull("Expected action bar HorizontalScrollView", scroll);
+
+            // Let 1s elapse out of 8s -> ~7s should remain.
+            Shadows.shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(1000));
+            assertTrue(RamblerPostDictationUndoChip.isShowing());
+
+            long downAt = SystemClock.uptimeMillis();
+            MotionEvent down = MotionEvent.obtain(downAt, downAt, MotionEvent.ACTION_DOWN, 50f, 10f, 0);
+            scroll.dispatchTouchEvent(down);
+            down.recycle();
+            assertTrue(RamblerPostDictationUndoChip.isCountdownPausedForTesting());
+            long remainingOnPause = RamblerPostDictationUndoChip.getCountdownRemainingMsForTesting();
+            assertTrue(
+                    "Expected remaining timeout near 7000ms after 1s, got " + remainingOnPause
+                            + "ms (stacked=" + stackedHost + ")",
+                    remainingOnPause >= 6000L && remainingOnPause <= 7200L);
+
+            // Stay paused for 3s: bar must not dismiss while held.
+            Shadows.shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(3000));
+            assertTrue(RamblerPostDictationUndoChip.isShowing());
+
+            long upAt = SystemClock.uptimeMillis();
+            MotionEvent up = MotionEvent.obtain(downAt, upAt, MotionEvent.ACTION_UP, 50f, 10f, 0);
+            scroll.dispatchTouchEvent(up);
+            up.recycle();
+            assertFalse(RamblerPostDictationUndoChip.isCountdownPausedForTesting());
+
+            // If timing had been reset to 0 on attach, resume would clamp to 2500ms and dismiss by 4000ms.
+            // With preserved ~7000ms remaining, bar must still be showing after 4000ms.
+            Shadows.shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(4000));
+            assertTrue(
+                    "Bar dismissed prematurely (stacked=" + stackedHost + ")",
+                    RamblerPostDictationUndoChip.isShowing());
+
+            // After the remaining ~3000ms elapse (+ buffer), bar should auto-dismiss cleanly.
+            Shadows.shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(3500));
+            assertFalse(RamblerPostDictationUndoChip.isShowing());
+            assertFalse(RamblerPostDictationUndoChip.isCountdownHairlineActiveForTesting());
+        } finally {
+            org.robolectric.shadows.ShadowChoreographer.setFrameDelay(prevFrameDelay);
+            org.robolectric.shadows.ShadowChoreographer.setPaused(prevPaused);
+            RamblerPostDictationUndoChip.clearForTesting();
+            RamblerWidgetThemeHelper.clearForTesting();
+            actCtrl.pause().stop().destroy();
+        }
+    }
+
+    private static <T extends View> T findFirstViewOfType(View root, Class<T> type) {
+        if (type.isInstance(root)) {
+            return type.cast(root);
+        }
+        if (root instanceof ViewGroup) {
+            ViewGroup g = (ViewGroup) root;
+            for (int i = 0; i < g.getChildCount(); i++) {
+                T found = findFirstViewOfType(g.getChildAt(i), type);
+                if (found != null) {
+                    return found;
+                }
+            }
+        }
+        return null;
     }
 
     private static List<String> collectTaggedTexts(View root, String tag) {

@@ -363,6 +363,10 @@ final class RamblerPostDictationUndoChip {
         return activeCountdownPaused;
     }
 
+    static long getCountdownRemainingMsForTesting() {
+        return activeCountdownRemainingMs;
+    }
+
     static float getCountdownProgressForTesting() {
         if (activeCountdownView != null) {
             return activeCountdownView.progress;
@@ -1852,7 +1856,7 @@ final class RamblerPostDictationUndoChip {
             RamblerWidgetThemeHelper.ToolbarChipPalette pal,
             float density,
             long timeoutMs) {
-        clearCountdownHairline();
+        clearCountdownVisualOnly();
         if (uiCtx == null || wrapper == null
                 || !RamblerEnhancementsSettings.readPostActionBarCountdown(uiCtx)) {
             return;
@@ -1885,7 +1889,7 @@ final class RamblerPostDictationUndoChip {
             RamblerWidgetThemeHelper.ToolbarChipPalette pal,
             float density,
             long timeoutMs) {
-        clearCountdownHairline();
+        clearCountdownVisualOnly();
         if (uiCtx == null || targetView == null
                 || !RamblerEnhancementsSettings.readPostActionBarCountdown(uiCtx)) {
             return;
@@ -1988,8 +1992,14 @@ final class RamblerPostDictationUndoChip {
 
     private static void clearCountdownHairline() {
         activeCountdownPaused = false;
+        activeCountdownTotalMs = 0L;
         activeCountdownRemainingMs = 0L;
         activeCountdownStartedAtMs = 0L;
+        clearCountdownVisualOnly();
+    }
+
+    /** Replaces or removes the visual hairline without discarding scheduled auto-dismiss timing. */
+    private static void clearCountdownVisualOnly() {
         if (activeCountdownAnimator != null) {
             try {
                 activeCountdownAnimator.cancel();
